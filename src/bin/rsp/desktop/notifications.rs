@@ -215,11 +215,20 @@ impl Desk {
         );
         if count > 0 {
             let page_label = format!(
-                "↑ {}–{} / {count} ↓",
+                "{}–{} / {count}",
                 self.center.first + 1,
                 (self.center.first + page).min(count)
             );
-            center(f, Rect::new(x, bottom, half, 1), &page_label, DIM);
+            center(f, Rect::new(x + 3, bottom, half - 6, 1), &page_label, DIM);
+            for (next, arrow, col) in [(false, "↑", x), (true, "↓", x + half - 3)] {
+                self.button(
+                    f,
+                    Rect::new(col, bottom, 3, 1),
+                    arrow,
+                    TEAL,
+                    Cmd::Notify(Action::Page(next)),
+                );
+            }
             self.button(
                 f,
                 Rect::new(x + half, bottom, width - half, 1),

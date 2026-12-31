@@ -13,6 +13,7 @@ pub(super) enum Action {
     Quiet,
     Hide,
     Stay,
+    Page(bool),
 }
 #[derive(Default)]
 pub(super) struct Center {
@@ -139,6 +140,14 @@ impl Desk {
                 return;
             }
             Stay => {}
+            Page(next) => {
+                let step = panel.rows.max(1);
+                panel.cursor = if next {
+                    (panel.cursor + step).min(panel.log.items.len().saturating_sub(1))
+                } else {
+                    panel.cursor.saturating_sub(step)
+                };
+            }
             Read(id) => {
                 if let Some(item) = panel.log.items.iter().find(|v| v.id == id) {
                     panel.change(Change::Read(id, !item.read))

@@ -93,6 +93,10 @@ fn compact_inbox_navigation_and_clear_confirmation() {
     assert!(draw(&mut d, 54, 15).contains("✉ 12"));
     click(&mut d, a, Action::Toggle);
     assert!(draw(&mut d, 54, 15).contains("v9.0.11"));
+    click(&mut d, a, Action::Page(true));
+    assert!(draw(&mut d, 54, 15).contains("v9.0.10"));
+    click(&mut d, a, Action::Page(false));
+    assert!(draw(&mut d, 54, 15).contains("v9.0.11"));
     assert_eq!(d.center.log.unread(), 12);
     d.key(End.into(), a, &s);
     assert!(draw(&mut d, 54, 15).contains("v9.0.0"));
