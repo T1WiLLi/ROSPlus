@@ -47,7 +47,7 @@ Use a UTF-8 terminal with mouse support, at least 54 columns and 15 rows. Press 
 | **4–6** Network, Logs, Maintenance | Check the Wi-Fi signal, review boot warnings and run diagnostics or confirmed repairs. |
 | **7** Settings | Choose the language, wallpaper, accent, taskbar, units and Files start view. |
 | **8** Services | Filter systemd units, inspect their logs and control supported services. |
-| **9** Accounts | Inspect groups and manage restricted agent keys. |
+| **9** Accounts | Create members and agents, manage SSH access and permissions, or archive an account. |
 | **0** Alerts | Test an HTTPS webhook and configure resource, service and SSH alerts. |
 | **Updates** | Read release notes, stage a signed package, apply or roll back. |
 
@@ -83,9 +83,11 @@ Do not disturb hides banners and keeps collecting messages. System alerts, recov
 
 ## Updates
 
+**Upgrading from 0.4.6 to 0.4.7** — Use the integrated terminal (F2). The older guided installer only applies single-file releases. Run `rsp update --download`, then `rsp update --check`. Verify that the package is version 0.4.7 with only `rsp` and `rsp-manage`. Run `rsp update`, close the terminal, then open Updates and reload the desktop. Confirm within five minutes. If the old installer already staged this package, start with the check.
+
 The desktop checks GitHub at startup and hourly. Open **Updates** from the notification or the taskbar. Review the release notes, save your work and close all other windows, including minimized terminals. Choose **Install update**. ROSPlus downloads the signed **ROSPlus.rsp** package, verifies it, installs it and reloads the desktop on the same SSH connection. The progress bar shows measured bytes during downloads and activity during other steps.
 
-Once the new desktop appears, choose **Keep this version** within five minutes of installation. Otherwise the recovery timer restores the previous files. If SSH drops, reconnect and open Updates. Advanced options include package inspection, history, manual installation, kernel trials and rollback. Only single-file desktop packages use the guided flow.
+Once the new desktop appears, choose **Keep this version** within five minutes of installation. Otherwise the recovery timer restores the previous files. If SSH drops, reconnect and open Updates. Advanced options include package inspection, history, manual installation, kernel trials and rollback. The guided flow accepts the desktop alone or the desktop with its signed account helper.
 
 When upgrading from 0.4.4 or 0.4.5, use the original download, check and install actions, reconnect and confirm within five minutes. The new workflow becomes available after installation.
 
@@ -123,6 +125,18 @@ ssh @pi rsp logs
 ```
 
 Reported memory usage is MemTotal minus MemAvailable. Sizes are bytes and rates are bytes per second. Process RSS can include shared pages. `rsp repair` only restarts failed monitored units. Use `rsp --help` in the integrated terminal for available commands.
+
+### Account access
+
+The owner can create a member in **Accounts**. Select the new login, install an Ed25519 public key or set a password, then choose a login method. New members start with SSH disabled. Both methods use SSH on the existing private IPv4 networks. Choosing **key OR password** permits either credential independently. Use key-only where possible. Changing the SSH mode does not erase a previously configured local password.
+
+| Role | Access |
+| --- | --- |
+| Member | Desktop and local terminal as a regular Linux user |
+| Observer | Member plus privileged diagnostic and warning log reports |
+| Agent | Ed25519 key only, forced JSON status without a terminal |
+
+Revocation removes the key and locks the password for future logins. End existing sessions before deletion. The helper only deletes identities it created and archives member homes under `/home/.rosplus-archive/<login>-<uid>`. It never deletes the agent home directory. The owner, root and accounts managed elsewhere are protected.
 
 Keep admin keys private. An administrator can open a shell. Restricted agents can only request JSON status. Revoking a key blocks new connections. Alerts are opt-in and store their webhook URL in `$HOME/.rsp-alerts.json` with mode 0600. Alerts sample every 30 seconds and report recoveries. High traffic alone does not establish a DDoS attack.
 
