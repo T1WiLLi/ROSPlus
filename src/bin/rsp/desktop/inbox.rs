@@ -23,7 +23,8 @@ pub(super) struct Center {
     pub(super) toast: Option<(u64, Instant)>,
     pub(super) clearing: Option<u64>,
     pub(super) unavailable: bool,
-    store: Option<Store>,
+    pub(super) store: Option<Store>,
+    revision: Option<(u64, i64, i64)>,
 }
 impl Center {
     pub(super) fn account() -> Self {
@@ -37,8 +38,15 @@ impl Center {
     }
     pub(super) fn refresh(&mut self) -> bool {
         if let Some(store) = &self.store {
+            let revision = store.revision().ok();
+            if revision.is_some() && self.revision == revision && !self.unavailable {
+                return self.expire();
+            }
             match store.load() {
-                Ok(log) => self.replace(log),
+                Ok(log) => {
+                    self.revision = revision;
+                    self.replace(log);
+                }
                 Err(_) => self.unavailable = true,
             }
         }
@@ -72,6 +80,7 @@ impl Center {
         self.log = log;
     }
     fn change(&mut self, change: Change) {
+        self.revision = None;
         if let Some(store) = &self.store {
             match store.change(change) {
                 Ok(log) => self.replace(log),
@@ -93,7 +102,7 @@ impl Desk {
             Esc | F(11) | Char('q') => Close,
             Char('a') => All,
             Char('d') => Quiet,
-            Char('c') => Clear,
+            Char('c') if panel.clearing.is_none() => Clear,
             Enter if panel.clearing.is_some() => Clear,
             Enter => current.map(Open).unwrap_or(Stay),
             Char('r') => current.map(Read).unwrap_or(Stay),
