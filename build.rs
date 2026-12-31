@@ -29,7 +29,7 @@ fn main() {
     for code in locales.keys() {
         out.push_str(&format!("{code:?},"))
     }
-    out.push_str("];\npub fn lookup(lang:&str,key:&'static str)->&'static str {match key {\n");
+    out.push_str("];\npub fn lookup<'a>(lang:&str,key:&'a str)->&'a str {match key {\n");
     for (key, fr) in fallback {
         out.push_str(&format!("{key:?} => match lang {{"));
         for (code, map) in &locales {

@@ -228,7 +228,7 @@ pub fn cycle_language(p: &mut Preferences, next: bool) {
     p.language = Some(LANGUAGES[(i + if next { 1 } else { n - 1 }) % n]);
     p.english = p.language == Some("en")
 }
-pub fn tr(key: &'static str) -> &'static str {
+pub fn tr(key: &str) -> &str {
     lookup(language(), key)
 }
 fn local() -> libc::tm {
