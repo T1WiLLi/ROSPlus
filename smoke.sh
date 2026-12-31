@@ -6,8 +6,8 @@ work=$(mktemp -d "$PWD/test.XXXXXX")
 cp -a rootfs "$work/root"
 ssh-keygen -q -t ed25519 -N '' -f "$work/root/testkey"
 cd "$work/root"
-sed -e 's/NOM_DU_WIFI/IEEE/' -e 's/MOT_DE_PASSE_WIFI/password/' \
-    -e "s|ssh-ed25519 REMPLACER_PAR_LA_CLE_PUBLIQUE|$(cat testkey.pub)|" ../../rsos.example.toml >boot/firmware/rsos.toml
+sed -e 's/YOUR_WIFI_NAME/IEEE/' -e 's/YOUR_WIFI_PASSWORD/password/' \
+    -e "s|ssh-ed25519 REPLACE_WITH_PUBLIC_KEY|$(cat testkey.pub)|" ../../rsos.example.toml >boot/firmware/rsos.toml
 # The emulator uses an initramfs in place of the physical SD card.
 truncate -s 0 etc/fstab
 touch var/lib/rsos/grown

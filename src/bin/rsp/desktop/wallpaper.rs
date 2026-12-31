@@ -1,4 +1,60 @@
 use super::*;
+use image::{
+    imageops::{resize, FilterType},
+    RgbImage,
+};
+
+// Fit the whole wordmark near the bottom, below the default rows of icons.
+// Continue the night sky into unused space on tall or narrow terminals.
+fn fitted(img: &RgbImage, w: u32, h: u32) -> RgbImage {
+    let bw = w.min(h * img.width() / img.height()).max(1);
+    let bh = (bw * img.height() / img.width()).max(1).min(h);
+    let small = resize(img, bw, bh, FilterType::Triangle);
+    let left = (w - bw) / 2;
+    RgbImage::from_fn(w, h, |x, y| {
+        let u = x.saturating_sub(left).min(bw - 1);
+        let v = y.saturating_sub(h - bh);
+        *small.get_pixel(u, v)
+    })
+}
+pub(super) fn banner(
+    area: Rect,
+    quality: u8,
+    cell: Option<(usize, usize)>,
+    picture: &mut Option<sixel::Picture>,
+) -> Buffer {
+    let data = include_bytes!(concat!(env!("OUT_DIR"), "/banner.jpg"));
+    let Ok(image) = image::load_from_memory_with_format(data, image::ImageFormat::Jpeg) else {
+        return wallpaper(area);
+    };
+    let img = image.into_rgb8();
+    let w = u32::from(area.width);
+    let h = u32::from(area.height);
+    if let Some((cw, ch)) = cell.filter(|_| quality >= 8) {
+        let ratio = w as f64 * cw as f64 / (h as f64 * ch as f64);
+        let width = (720.0 * ratio).clamp(1., 1280.) as u32;
+        let height = (1280.0 / ratio).clamp(1., 720.) as u32;
+        let pixels = fitted(&img, width, height);
+        *picture = sixel::Picture::new(&pixels, area, (cw, ch), quality);
+    }
+    let pixels = fitted(&img, w * 2, h * 4);
+    crate::core::background::paint(area, &pixels, quality.min(7))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn full_banner_fits_wide_and_tall_displays() {
+        let image = RgbImage::from_fn(30, 10, |x, y| image::Rgb([x as u8, y as u8, 0]));
+        for (w, h) in [(30, 10), (30, 40), (90, 10)] {
+            let result = fitted(&image, w, h);
+            let x = (w - 30) / 2;
+            assert_eq!(result.get_pixel(x, h - 10), image.get_pixel(0, 0));
+            assert_eq!(result.get_pixel(x + 29, h - 1), image.get_pixel(29, 9));
+        }
+    }
+}
 pub(super) fn wallpaper(area: Rect) -> Buffer {
     let mut b = Buffer::empty(area);
     let w = area.width.max(1);

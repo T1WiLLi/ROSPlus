@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 fn main() {
     apps();
+    banner();
     println!("cargo:rerun-if-changed=lib/i18n");
     let mut locales = BTreeMap::new();
     for item in fs::read_dir("lib/i18n").unwrap() {
@@ -44,6 +45,18 @@ fn main() {
         out,
     )
     .unwrap();
+}
+
+// Keep the original artwork for documentation, ship a compact desktop copy.
+fn banner() {
+    println!("cargo:rerun-if-changed=assets/banner.png");
+    let img = image::open("assets/banner.png").expect("assets/banner.png");
+    let small = img.thumbnail(1260, 420).to_rgb8();
+    let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("banner.jpg");
+    let file = std::io::BufWriter::new(fs::File::create(path).unwrap());
+    image::codecs::jpeg::JpegEncoder::new_with_quality(file, 90)
+        .encode_image(&small)
+        .unwrap();
 }
 
 /// Discover statically linked applications. Source paths are supplied by Cargo,

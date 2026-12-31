@@ -43,14 +43,7 @@ impl Settings {
                     (quality() - 1).max(1)
                 }
             }
-            15 => {
-                if !p.custom && crate::core::background::load().is_none() {
-                    self.popup = Some(Popup::warning(tr("common.add_a_url_first")));
-                    return;
-                }
-                p.custom = !p.custom;
-                p.hide_wallpaper = false
-            }
+            15 => p.cycle_source(next, crate::core::background::cached()),
             16 => p.positions = [None; 32],
             17 => p.files.start_pinned = !p.files.start_pinned,
             18 => p.files.hidden = !p.files.hidden,
@@ -91,6 +84,7 @@ impl Settings {
             Ok(()) => {
                 let mut p = preferences();
                 p.custom = true;
+                p.banner = false;
                 p.hide_wallpaper = false;
                 if save(p).is_ok() {
                     tr("common.image_saved")
@@ -311,10 +305,10 @@ impl UiApplication for Settings {
             ),
             (
                 tr("common.source"),
-                if custom() {
-                    "Image"
-                } else {
-                    tr("common.mountains")
+                match source() {
+                    Wallpaper::Custom => tr("wallpaper.custom"),
+                    Wallpaper::Banner => tr("wallpaper.default"),
+                    Wallpaper::Mountains => tr("common.mountains"),
                 }
                 .into(),
             ),

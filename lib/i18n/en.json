@@ -241,5 +241,7 @@
   "files.pin_limit": "You can pin up to 64 items.",
   "files.mode": "Permissions",
   "files.empty_pins": " Press P on a file to pin",
-  "files.hint": "O Options  P Pin"
+  "files.hint": "O Options  P Pin",
+  "wallpaper.default": "Default ROSPlus Wallpaper",
+  "wallpaper.custom": "Custom image"
 }

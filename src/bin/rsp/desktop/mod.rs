@@ -147,7 +147,7 @@ struct Desk {
     profile: Vec<String>,
     preview: Option<Rect>,
     positions: [Option<(u16, u16)>; 32],
-    wall_key: (bool, u8),
+    wall_key: (apps::Wallpaper, u8),
     month: i32,
     clip: String,
     notice: String,
@@ -175,7 +175,7 @@ impl Default for Desk {
             profile: vec![],
             preview: None,
             positions: [None; 32],
-            wall_key: (false, 0),
+            wall_key: (apps::Wallpaper::Banner, 0),
             month: 0,
             clip: String::new(),
             notice: String::new(),
@@ -310,7 +310,7 @@ pub fn run() -> io::Result<()> {
             if d.picture.is_some()
                 && (d.wall.is_none()
                     || !apps::wallpaper()
-                    || d.wall_key != (apps::custom(), apps::quality()))
+                    || d.wall_key != (apps::source(), apps::quality()))
             {
                 t.clear()?;
             }

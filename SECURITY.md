@@ -1,5 +1,5 @@
-# Sécurité de ROSPlus
+# Security policy
 
-Signaler une vulnérabilité via [GitHub Security Advisories](https://github.com/T1WiLLi/ROSPlus/security/advisories/new). Indiquer la version, les conditions et l'impact. Ne jamais joindre de clé privée, d'URL de webhook ni de configuration réelle.
+Report vulnerabilities through [private vulnerability reporting](https://github.com/T1WiLLi/ROSPlus/security/advisories/new). Include the affected version, prerequisites and impact. Keep private keys, webhook URLs and real configuration files out of reports.
 
-La maintenance vise la dernière version stable. Les protections matérielles et le démarrage de secours dépendent du firmware. Conserver une sauvegarde hors du Pi avant toute intervention sensible.
+Security fixes target the latest stable release. Keep an off-device backup before changing storage or boot settings. Boot recovery depends on the firmware installed on your Pi.

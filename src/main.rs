@@ -34,29 +34,29 @@ fn valid_name(s: &str) -> bool {
 }
 fn parse(input: &str) -> Result<Config> {
     let cfg: Config =
-        toml::from_str(input.trim_start_matches('\u{feff}')).map_err(|_| "TOML invalide")?;
+        toml::from_str(input.trim_start_matches('\u{feff}')).map_err(|_| "Invalid TOML")?;
     let w = &cfg.wifi;
     if !valid_name(&cfg.hostname) || !valid_name(&cfg.ssh.user) || cfg.ssh.user == "root" {
-        return Err("Nom de machine ou compte invalide");
+        return Err("Invalid hostname or username");
     }
     if w.country.len() != 2
         || !w.country.bytes().all(|b| b.is_ascii_uppercase())
         || !(1..=32).contains(&w.ssid.len())
-        || w.ssid == "NOM_DU_WIFI"
+        || w.ssid == "YOUR_WIFI_NAME"
         || !(8..=63).contains(&w.password.len())
-        || w.password == "MOT_DE_PASSE_WIFI"
+        || w.password == "YOUR_WIFI_PASSWORD"
         || w.password.chars().any(char::is_control)
     {
-        return Err("Parametres Wi-Fi invalides");
+        return Err("Invalid Wi-Fi settings");
     }
     if cfg.ssh.authorized_keys.is_empty()
         || cfg.ssh.authorized_keys.iter().any(|k| {
             !k.starts_with("ssh-ed25519 ")
                 || k.chars().any(char::is_control)
-                || k.contains("REMPLACER_PAR")
+                || k.contains("REPLACE_WITH")
         })
     {
-        return Err("Cle publique Ed25519 requise");
+        return Err("An Ed25519 public key is required");
     }
     Ok(cfg)
 }
@@ -76,7 +76,7 @@ fn write(path: &str, data: &str, mode: u32) -> Result<()> {
     fs::write(&tmp, data)
         .and_then(|_| fs::set_permissions(&tmp, fs::Permissions::from_mode(mode)))
         .and_then(|_| fs::rename(tmp, path))
-        .map_err(|_| "Ecriture impossible")
+        .map_err(|_| "Write failed")
 }
 fn run(cmd: &str, args: &[&str]) -> Result<()> {
     if Command::new(cmd)
@@ -86,21 +86,21 @@ fn run(cmd: &str, args: &[&str]) -> Result<()> {
     {
         Ok(())
     } else {
-        Err("Echec de configuration systeme")
+        Err("System setup failed")
     }
 }
 fn setup() -> Result<()> {
     let cfg =
-        parse(&fs::read_to_string("/boot/firmware/rsos.toml").map_err(|_| "rsos.toml absent")?)?;
+        parse(&fs::read_to_string("/boot/firmware/rsos.toml").map_err(|_| "Missing rsos.toml")?)?;
     let user = &cfg.ssh.user;
     for k in &cfg.ssh.authorized_keys {
         write("/run/rsos.pub", k, 0o600)?;
-        run("ssh-keygen", &["-lf", "/run/rsos.pub"]).map_err(|_| "Cle SSH invalide")?;
+        run("ssh-keygen", &["-lf", "/run/rsos.pub"]).map_err(|_| "Invalid SSH key")?;
     }
     let pending = "/var/lib/rsos/pending";
     if Path::new(pending).exists() {
         if fs::read_to_string(pending).as_ref().ok() != Some(user) {
-            return Err("Conserver le meme compte");
+            return Err("Keep the original account name");
         }
     } else {
         if Command::new("id")
@@ -108,7 +108,7 @@ fn setup() -> Result<()> {
             .status()
             .is_ok_and(|s| s.success())
         {
-            return Err("Compte deja existant");
+            return Err("Account already exists");
         }
         write(pending, user, 0o600)?;
     }
@@ -187,7 +187,10 @@ fn main() {
         eprintln!("{msg}");
         std::process::exit(1);
     }
-    let _ = fs::write(status, "Configuration valide. Attente Wi-Fi, DHCP et SSH.");
+    let _ = fs::write(
+        status,
+        "Valid configuration. Waiting for Wi-Fi, DHCP and SSH.",
+    );
 }
 
 #[cfg(test)]
@@ -213,9 +216,9 @@ authorized_keys = ["ssh-ed25519 test"]"#;
         let sample = include_str!("../rsos.example.toml");
         assert!(parse(sample).is_err());
         let s = sample
-            .replace("NOM_DU_WIFI", "IEEE")
-            .replace("MOT_DE_PASSE_WIFI", "password")
-            .replace("REMPLACER_PAR_LA_CLE_PUBLIQUE", "example");
+            .replace("YOUR_WIFI_NAME", "IEEE")
+            .replace("YOUR_WIFI_PASSWORD", "password")
+            .replace("REPLACE_WITH_PUBLIC_KEY", "example");
         let config = parse(&s).unwrap();
         let output = wifi(&config.wifi);
         assert!(

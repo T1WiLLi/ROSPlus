@@ -1,11 +1,14 @@
 ---
-name: Anomalie
-about: Décrire un comportement reproductible
+name: Bug report
+about: Report a reproducible problem in ROSPlus
 ---
-Version de ROSPlus, modèle du Pi et terminal utilisé
+## Environment
+Include the ROSPlus version, Raspberry Pi model and terminal client.
 
-Étapes pour reproduire
+## Steps to reproduce
 
-Résultat attendu et résultat observé
+## Expected behavior
 
-Joindre uniquement des extraits anonymisés. Pour une vulnérabilité, utiliser le signalement privé décrit dans SECURITY.md.
+## Actual behavior
+
+Remove private data from logs and screenshots. Report vulnerabilities privately as described in SECURITY.md.

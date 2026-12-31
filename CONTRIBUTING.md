@@ -1,19 +1,37 @@
-# Contribuer à ROSPlus
+# Contributing to ROSPlus
 
-Pour ouvrir un éditeur, une application retourne `Request::Edit(path)` une fois via `take_request()`. Le bureau crée la fenêtre et en gère le focus. Voir `apps/files/` pour la sélection et les contrôles de fichier. Pour recevoir le clic droit dans la zone de contenu, implémenter `context_menu()` et traiter l’événement dans `mouse()`.
+Start from an up-to-date `main`. Create a branch and open a pull request in English. Explain what users will notice, how you tested the change and any migration or recovery steps. Remove private keys, real credentials and hardware identifiers from examples.
 
-Le binaire `src/bin/rsp.rs` fournit le bureau SSH et la CLI. Les chemins ci-dessous partent de `src/bin/rsp/`. Le programme de premier démarrage est dans `src/main.rs`.
+**Review policy** — Contributor pull requests need approval from [@T1WiLLi](https://github.com/T1WiLLi), the code owner for every path. New commits dismiss stale approvals. Resolve review conversations and pass **ROSPlus CI** before squash merging. Only the repository administrator can use the review exception for their own PR. The CI requirement applies independently.
 
-| Dossier | Rôle |
-|---|---|
-| `apps/<nom>/` | Une application, son manifeste et ses modules métier |
-| `core/` | Contrats, commandes typées, rapports, listes, préférences et métriques |
-| `desktop/` | Focus, ancrage, fenêtres, rendu du bureau, routage des événements |
-| `plugins/` | Registre compilé et dialogues partagés |
+## Local checks
 
-## Exemple complet de fenêtre Diagnostic
+Use Linux or WSL with a current stable Rust toolchain. Keep `assets/`, `lib/`, `.github/release-signers`, `rsos.example.toml` and the Cargo files in the build tree.
 
-Créer `apps/diagnostic/app.json`. Choisir le prochain numéro libre à la suite des onze apps fournies. Les numéros existants identifient aussi les positions sauvegardées et les raccourcis de 1 à 9, puis 0. Le format actuel réserve 29 emplacements aux apps et trois aux widgets.
+```sh
+bash fmt.sh
+bash fmt.sh --check
+cargo test --locked
+```
+
+The formatter also covers modules discovered through the app registry. For UI changes, test both languages, mouse and keyboard, small windows, snapping and cancellation. For system changes, describe required privileges and demonstrate rollback. Follow the [build instructions](README.md#build-from-source) for ARM64.
+
+## Architecture
+
+`src/main.rs` configures a new Pi. `src/bin/rsp.rs` serves the CLI and desktop. `src/bin/rsp-system.rs` handles signed system changes. Desktop modules live under `src/bin/rsp/`.
+
+| Directory | Responsibility |
+| --- | --- |
+| `apps/<name>/` | Manifest, entry point and app-specific behavior |
+| `core/` | Traits, typed commands, shared lists and reports, preferences and metrics |
+| `desktop/` | Windows, focus, input routing, snapping, clipboard and drawing |
+| `plugins/` | Compiled registry and shared dialogs |
+
+Keep files under 400 lines where practical. Split complex apps into focused Rust modules. The build script discovers manifests and links their factories into the desktop. Review code before building. Apps run with the desktop user's privileges.
+
+## Add a window
+
+Create `apps/diagnostic/app.json`. Choose the next consecutive slot. Existing slots identify saved positions and shortcuts. The current layout reserves 29 slots for apps and three for widgets.
 
 ```json
 {
@@ -27,7 +45,7 @@ Créer `apps/diagnostic/app.json`. Choisir le prochain numéro libre à la suite
 }
 ```
 
-Créer `apps/diagnostic/mod.rs`.
+Create `apps/diagnostic/mod.rs`.
 
 ```rust
 use crate::core::{commands::CommandWindow, operations::Operation};
@@ -37,51 +55,30 @@ pub fn launch() -> crate::plugins::Launch {
 }
 ```
 
-À la compilation, `build.rs` découvre chaque dossier doté d'un manifeste et enregistre sa fabrique. Chaque application est liée au binaire et s'exécute avec ses droits. Vérifier les sources avant de compiler. Déclarer les modules internes avec `mod`, comme `apps/terminal/mod.rs` et `pty.rs`. Viser moins de 400 lignes par fichier.
+`CommandWindow` handles selection, confirmation, background work and report navigation. Closing the window may leave a running command active. See `apps/maintenance` for a menu. For a searchable list with actions, implement `core::manager::Model` and return `manager::launch::<MyModel>()`. Mask secret inputs explicitly. See Accounts, Services and Alerts.
 
-Pour un menu de commandes, voir `apps/maintenance/mod.rs`. `CommandWindow` gère la sélection, la confirmation, le travail en arrière-plan et la navigation du rapport. Une commande déjà lancée peut continuer après la fermeture de sa fenêtre.
+## Interactive apps
 
-## Application interactive
+- Implement `Program::label` and `UiApplication` in your view. Return `Ok(Box::new(MyView::default()))` from `launch`.
+- Return outer dimensions including the border. Override `preferred` for width-dependent content. The desktop sizes windows at launch and on explicit request. Provide scrolling when content grows.
+- Draw within the supplied rectangle. Reuse `Status`, `ListState` and `Report`. The desktop handles window gestures and global shortcuts. Implement local `key`, `mouse` and `paste` as needed. Return true from `editing` while typing so Q reaches the input.
+- Opt into `context_menu()` for right-clicks in your content. Emit `Request::Edit(path)` or `Request::Copy(String)` once via `take_request()`. The desktop handles editor focus and the clipboard.
+- Use `pending` and nonblocking `poll` for async work. Request `Update::Redraw` when data changes.
+- Return shared dialogs through `take_popup`. Use `Popup::warning`, `Popup::error` or `Popup::confirm`. Wait for `answer(true)` before committing a confirmed action.
+- Keep English and French JSON keys in sync under `lib/i18n/`. Call `crate::core::preferences::tr("my.key")` for UI text. Add another JSON file with `language.name` and rebuild to register a language. Missing strings fall back to French.
+- Share fixed `Operation` verbs through `CliApplication`. Preserve SSH restrictions. Validate arguments again in the appropriate privileged helper. A desktop-only update leaves the existing login binary and helpers in place.
 
-Pour une liste avec filtre, actions, saisie, confirmation et résultats, implémenter `core::manager::Model` puis appeler `manager::launch::<MonModele>()`. Les opérations de `run` se déroulent hors du rendu. Le bureau soumet les actions de modification à confirmation. Les champs contenant des secrets demandent un masquage explicite. Voir `apps/accounts`, `apps/services` et `apps/alerts`. Pour une commande privilégiée, vérifier à nouveau les arguments dans le module root `rsp-manage`.
+## Verify a release
 
-- Implémenter `Program::label` et `UiApplication` de `core/program.rs`. Retourner une instance avec `Ok(Box::new(MaVue::default()))` dans `launch`.
-- Renvoyer la taille extérieure souhaitée avec `dimensions`, bordure comprise. Adapter `preferred` si la hauteur dépend de la largeur. Le bureau calcule la taille à l'ouverture et lors d'un ajustement explicite. Le contenu doit rester navigable dans une fenêtre de taille fixe.
-- Demander la copie via `Request::Copy(String)` pour laisser au bureau la gestion du presse-papiers.
-- Dessiner uniquement dans le rectangle reçu par `draw`. Utiliser les données `Status` déjà fournies. Réutiliser `ListState` et `Report` pour les listes et rapports.
-- RSP gère le clavier global, les gestes de fenêtre, le presse-papiers interne et le focus. Implémenter uniquement les événements locaux utiles parmi `key`, `mouse` et `paste`. Pendant une saisie, retourner `true` dans `editing` pour recevoir la lettre q.
-- Pour une tâche asynchrone, signaler son activité avec `pending` et consulter son résultat sans bloquer dans `poll`. Demander un nouveau rendu avec `Update::Redraw`.
-
-## Dialogues et langues
-
-Utiliser `crate::plugins::popup::Popup` et stocker un `Option<Popup>` dans la vue. Par exemple, préparer un avertissement avec `self.popup = Some(Popup::warning(tr("common.add_a_url_first")))`. Renvoyer `self.popup.take()` dans `take_popup`. Pour `Popup::confirm`, attendre `answer(true)` avant l'action. Le bureau dessine le dialogue, intercepte les entrées et renvoie la réponse à la fenêtre d'origine. Voir `core/commands.rs` et `apps/settings/mod.rs`.
-
-Les JSON sont dans `lib/i18n/` à la racine. Introduire les clés dans `fr.json`, puis les traduire dans `en.json`. Appeler `crate::core::preferences::tr("ma.cle")`. Pour ajouter une langue, créer un autre fichier comme `es.json` avec la clé `language.name`. Recompiler pour la faire apparaître dans Réglages. Les traductions manquantes reprennent le français. Garder les diagnostics externes distincts du message destiné à l'utilisateur.
-
-## Commandes système
-
-`CliApplication` fournit la commande exécutable et la collecte de son résultat. Les variantes de `Operation` partagent des verbes fixes entre la CLI et les vues. Préserver les confirmations et les restrictions SSH. Toute nouvelle opération privilégiée doit aussi être implémentée dans `rsp-admin`. La mise à jour du binaire `rsp` seul conserve le programme de connexion et le programme privilégié déjà installés.
-
-## Vérifier depuis PowerShell
-
-```powershell
-wsl bash fmt.sh
-wsl bash fmt.sh --check
-```
-
-Le script traite également les modules découverts par le registre. Sous Linux ou dans une copie WSL incluant `src/`, `lib/`, `build.rs`, les fichiers Cargo et `rsos.example.toml`, lancer `cargo test --locked`. Vérifier clavier, souris, petites dimensions, redimensionnement, traductions et annulation des actions sensibles.
-
-## Proposer une modification
-
-Ouvrir une branche depuis `main`, puis une pull request vers `main`. Décrire les changements visibles, la validation et les risques de migration. Le dépôt exige le contrôle **ROSPlus CI**, une branche à jour et la résolution des conversations. Les modifications sont fusionnées par squash.
-
-## Publier une version
-
-Seul T1WiLLi peut lancer et approuver la publication. Mettre à jour la version Cargo, Cargo.lock, install-rsp.sh et les notes dans `changelog/vX.Y.Z.md`. Après fusion, partir du commit propre de main. Exécuter `bash build.sh` dans WSL, vérifier l’image et le binaire de `dist/vX.Y.Z/`, puis lancer `.\release.ps1` depuis PowerShell avec GitHub CLI connecté au compte propriétaire et OpenSSH. La clé privée reste locale. Le script signe le paquet et le manifeste, crée un brouillon et lance le workflow Release. Approuver l’environnement release dans Actions. Le workflow vérifie les signatures, les empreintes et le commit avant publication.
-
-Pour vérifier les fichiers téléchargés sous Linux, utiliser le fichier de signataires obtenu depuis une copie de confiance du projet.
+Download all six assets into one directory. Use the signer file from a trusted checkout and adjust its path if necessary. Both commands must succeed.
 
 ```sh
 ssh-keygen -Y verify -I rosplus -f .github/release-signers -n rosplus-public-v1 -s SHA256SUMS.sig < SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
+
+## Publish a release
+
+Only T1WiLLi can dispatch the workflow and approve the release environment. Update Cargo.toml, Cargo.lock, install-rsp.sh and `changelog/vX.Y.Z.md` in English. After merge, build a clean main checkout with `bash build.sh` under WSL. Verify the image and binary in `dist/vX.Y.Z/`. From PowerShell with OpenSSH and GitHub CLI authenticated as the owner, run `.\release.ps1`. The signing key remains local.
+
+The script signs the update and checksums, uploads a draft and dispatches Release. Review the deployment in Actions. The workflow checks the source commit, signatures, package version, image and checksums before publishing.
