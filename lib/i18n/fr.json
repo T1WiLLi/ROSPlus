@@ -1,4 +1,6 @@
 {
+  "app.security": "Sécurité",
+  "security.warning": "Risque de bloquer le réseau local. Ouvre une seconde connexion SSH et confirme en cinq minutes.",
   "upgrade.checking": "Vérification de la version installée…",
   "upgrade.github": "Recherche sur GitHub…",
   "upgrade.downloading": "1/3   Téléchargement du paquet signé",

@@ -1,4 +1,6 @@
 {
+  "app.security": "Security",
+  "security.warning": "This can block LAN logins. Open a second SSH connection and confirm within five minutes.",
   "upgrade.checking": "Checking the installed version…",
   "upgrade.github": "Checking GitHub…",
   "upgrade.downloading": "1/3   Downloading the signed package",

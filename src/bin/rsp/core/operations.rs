@@ -133,7 +133,12 @@ pub fn manage(verb: &str, id: &str, value: &str) -> super::manager::ResultPage {
             safe(&String::from_utf8_lossy(&out.stderr))
         ));
     }
-    if verb == "logs" {
+    if verb == "logs"
+        || matches!(
+            verb,
+            "net-status" | "net-audit" | "net-profile" | "net-peer-add" | "net-admin-add"
+        )
+    {
         return Ok(Page::Report(
             String::from_utf8_lossy(&out.stdout)
                 .lines()

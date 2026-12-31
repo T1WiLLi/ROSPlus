@@ -5,6 +5,12 @@ test -e /testkey && test -f /smoke && test -e /etc/systemd/system/smoke.service
 net() { /usr/local/lib/rosplus/manage "net-$1" system <<<"${2:-}"; }
 deny() { if "$@"; then echo "Unexpected success $1"; exit 1; fi; }
 net vpn-on pi.example.test
+deny net private
+net guard-on
+net guard-off
+net firewall-on
+deny net confirm
+net cancel
 net dns-add demo.example.test
 deny net dns-add ../bad
 wg genkey >/client-key
@@ -29,6 +35,14 @@ deny ns "${login[@]}" 'rsp status'
 net peer-remove guest
 net admin-add "owner $pub"
 ns "${login[@]}" 'rsp status --json' | grep ram_available
+deny net private
+ns "${login[@]}" 'rsp security private --confirm'
+deny net vpn-off
+deny net peer-remove owner
+deny net confirm
+ns "${login[@]}" 'rsp security confirm'
+deny net peer-remove owner
+net lan
 net dns-remove demo.example.test
 net peer-remove owner
 net vpn-off
