@@ -9,6 +9,41 @@ struct Backup {
 const CONFIG: &str = "boot/firmware/config.txt";
 const TRIAL: &str = "boot/firmware/tryboot.txt";
 const RELEASE: &str = "etc/rosplus-release";
+// APT prints the installed version before the opening parenthesis only for
+// replacements. Architecture tags also contain brackets but appear inside it.
+fn additions_only(preview: &str) -> bool {
+    preview.lines().all(|line| {
+        let mut words = line.split_ascii_whitespace();
+        match words.next() {
+            Some("Remv" | "Purg") => false,
+            Some("Inst") => words.nth(1).is_some_and(|v| v.starts_with('(')),
+            _ => true,
+        }
+    }) && preview.lines().any(|line| {
+        line.starts_with("0 upgraded, ") && line.contains(" newly installed, 0 to remove")
+    })
+}
+#[test]
+fn apt_architecture_is_not_an_installed_version() {
+    let ok = "0 upgraded, 1 newly installed, 0 to remove and 1 not upgraded.";
+    for arch in ["arm64", "all"] {
+        assert!(additions_only(&format!(
+            "{ok}\nInst abc (1.0 Debian [{arch}])"
+        )));
+    }
+    for change in [
+        "Inst abc [1.0] (2.0 Debian [arm64])",
+        "Remv abc",
+        "Purg abc",
+        "Inst abc",
+    ] {
+        assert!(!additions_only(&format!("{ok}\n{change}")));
+    }
+    assert!(!additions_only(
+        "1 upgraded, 0 newly installed, 0 to remove"
+    ));
+    assert!(!additions_only(""));
+}
 fn trial_config(old: &str, v: &str) -> String {
     let mut text = old
         .lines()
@@ -163,9 +198,7 @@ impl System {
                 .output()?;
             require(
                 preview.status.success()
-                    && !String::from_utf8_lossy(&preview.stdout)
-                        .lines()
-                        .any(|l| l.starts_with("Inst ") && l.contains(" [")),
+                    && additions_only(&String::from_utf8_lossy(&preview.stdout)),
                 "APT would change existing packages",
             )?;
             self.log(&format!("apt + {}", p.packages.join(" ")))?;
