@@ -8,10 +8,8 @@ net vpn-on pi.example.test
 deny net private
 net guard-on
 net guard-off
-net firewall-on
-deny net confirm
-net cancel
 net dns-add demo.example.test
+systemctl is-active --quiet rsp-dns
 deny net dns-add ../bad
 wg genkey >/client-key
 pub=$(wg pubkey </client-key)
@@ -46,4 +44,7 @@ net lan
 net dns-remove demo.example.test
 net peer-remove owner
 net vpn-off
+net firewall-on
+deny net confirm
+net cancel
 echo RSP_NETWORK_OK
