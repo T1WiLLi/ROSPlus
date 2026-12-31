@@ -235,7 +235,7 @@ fn local() -> libc::tm {
     local_at(unsafe { libc::time(std::ptr::null_mut()) })
 }
 pub fn stamp(seconds: u64) -> String {
-    let t = local_at(seconds.min(253402300799) as libc::time_t);
+    let t = local_at(seconds.min(253402300799) as i64);
     format!(
         "{:02}/{:02} {:02}:{:02}",
         t.tm_mday,
@@ -244,7 +244,7 @@ pub fn stamp(seconds: u64) -> String {
         t.tm_min
     )
 }
-fn local_at(now: libc::time_t) -> libc::tm {
+fn local_at(now: i64) -> libc::tm {
     // Both reentrant conversions write into our own buffer. Fixed offsets never change TZ.
     unsafe {
         let mut tm: libc::tm = std::mem::zeroed();
