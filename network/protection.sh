@@ -22,7 +22,12 @@ scan() {
             audit ssh-block "$ip"
         fi
     done < <(journalctl -b --since '5 minutes ago' -n 5000 -o cat --no-pager _UID=0 _COMM=sshd |
-        awk '/^Failed (publickey|password) for / && $(NF-2)=="port" {count[$(NF-3)]++}
+        awk '/^Failed (publickey|password) for / {
+                 for(i=NF-3;i>=2;i--) if($i=="from" && $(i+2)=="port" && $(i+3)~/^[0-9]+$/){
+                     count[$(i+1)]++
+                     break
+                 }
+             }
              END {for(ip in count)if(count[ip]>=6)print ip}')
 }
 protection() {
