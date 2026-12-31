@@ -1,5 +1,22 @@
 # Security and networking
 
+## Upgrade from 0.4.6 or 0.4.7
+
+The legacy updater can mistake the architecture tag in an APT simulation for a package replacement. If the update stops with **APT would change existing packages**, verify the planned transaction first. From an authorized administrator terminal, run:
+
+```sh
+apt-get -s --no-remove --no-upgrade --no-install-recommends install ufw nftables dnsmasq-base wireguard-tools
+```
+
+Proceed only with additions. If you have unrestricted sudo access, run the same command with sudo and without `-s`, then retry the signed update. Do not approve upgrades or removals as part of this migration.
+
+For installations with only the ROSPlus administrator dispatcher, the release signer can create a temporary **0.4.8 preflight** with `prepare-network.ps1 -Key <trusted-key> -OutFile <path>`. This package adds a single fixed, no-argument maintenance action. Use it only on a clean 0.4.6 or 0.4.7 system with a recent APT index. It replaces the previous update rollback slot.
+
+1. Stage the signed preflight using the normal binary-safe transport, check for a single `rsp-admin` file and run `rsp update`.
+2. Within five minutes, run `sudo -n /usr/local/lib/rosplus/admin prepare-network` in the integrated terminal. Wait for `RSP_PREREQUISITES_OK`.
+3. Run `rsp rollback` to restore the original dispatcher. Never confirm the temporary package. Check the restored release with `rsp update --check`. APT additions remain installed.
+4. Stage the official 0.5.0 package again and follow the [kernel trial instructions](../changelog/v0.5.0.md).
+
 Open **Security** on the desktop or run `rsp security --help` in its terminal. Only the owner can run privileged network commands. All features below start disabled. Installing the update leaves existing SSH access in place.
 
 ## Application access
