@@ -155,7 +155,12 @@ impl<M: Model> Manager<M> {
             } else {
                 self.target.as_deref().unwrap_or("")
             };
-            self.popup = Some(Popup::confirm(format!("{} · {} ?", tr(a.1), name)));
+            let message = if matches!(a.0, "private" | "firewall-on") {
+                format!("{}? {}", tr(a.1), tr("security.warning"))
+            } else {
+                format!("{} · {} ?", tr(a.1), name)
+            };
+            self.popup = Some(Popup::confirm(message));
         }
     }
     fn input(&mut self, k: KeyCode) {

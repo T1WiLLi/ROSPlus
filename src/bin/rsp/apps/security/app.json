@@ -1,0 +1,17 @@
+{
+  "slot": 12,
+  "title": "app.security",
+  "keywords": "wireguard wireguard vpn dns firewall ufw pare-feu audit ssh security protection",
+  "color": [
+    137,
+    220,
+    235
+  ],
+  "sign": "◇",
+  "icon": [
+    "  ╭──╮  ",
+    "  │◆ │  ",
+    "  ╰──╯  "
+  ],
+  "multiple": false
+}
