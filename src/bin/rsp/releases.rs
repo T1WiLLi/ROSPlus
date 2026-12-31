@@ -2,7 +2,7 @@
 use crate::core::{metrics::safe, preferences::tr};
 use serde::Deserialize;
 use std::{
-    io::{self, Read},
+    io::{self, Read, Write},
     process::Stdio,
     time::Duration,
 };
@@ -10,13 +10,13 @@ use std::{
 const API: &str = "https://api.github.com/repos/T1WiLLi/ROSPlus/releases/latest";
 const BASE: &str = "https://github.com/T1WiLLi/ROSPlus/releases/download";
 const MAX: u64 = 128 << 20;
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Asset {
     name: String,
     size: u64,
     browser_download_url: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Release {
     pub tag_name: String,
     draft: bool,
@@ -60,7 +60,7 @@ impl Release {
     pub fn newer(&self) -> bool {
         self.valid() && version(&self.tag_name[1..]) > version(env!("CARGO_PKG_VERSION"))
     }
-    fn notes(&self) -> Vec<String> {
+    pub fn notes(&self) -> Vec<String> {
         let mut lines = vec![
             format!(
                 "ROSPlus {}   ·   {}",
@@ -98,12 +98,49 @@ pub fn latest() -> Result<Option<Release>, String> {
     }
     Ok(Some(item))
 }
-pub fn query(download: bool) -> Result<Vec<String>, String> {
+pub fn query(stage: bool) -> Result<Vec<String>, String> {
     let Some(r) = latest()? else {
         return Ok(vec![tr("release.none").into()]);
     };
-    if !download || !r.newer() {
+    if !stage || !r.newer() {
         return Ok(r.notes());
+    }
+    download(&r, |_, _| {})?;
+    Ok(vec![format!(
+        "ROSPlus {} · {}",
+        r.tag_name,
+        tr("release.ready")
+    )])
+}
+fn transfer(
+    mut input: impl Read,
+    mut output: impl Write,
+    total: u64,
+    mut progress: impl FnMut(u64, u64),
+) -> io::Result<()> {
+    let mut buf = [0; 32768];
+    let mut done = 0;
+    progress(0, total);
+    loop {
+        let n = input.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        done += n as u64;
+        if done > total {
+            return Err(io::Error::other("Unexpected package size"));
+        }
+        output.write_all(&buf[..n])?;
+        progress(done, total);
+    }
+    if done != total {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(())
+}
+pub fn download(r: &Release, progress: impl FnMut(u64, u64)) -> Result<(), String> {
+    if !r.newer() {
+        return Err(tr("release.error").into());
     }
     let asset = r.asset().ok_or_else(|| tr("release.error").to_string())?;
     let response = request(&asset.browser_download_url)
@@ -115,11 +152,10 @@ pub fn query(download: bool) -> Result<Vec<String>, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let mut pipe = child.stdin.take().unwrap();
-    let count = io::copy(&mut response.into_reader().take(asset.size + 1), &mut pipe);
-    drop(pipe);
+    let pipe = child.stdin.take().unwrap();
+    let result = transfer(response.into_reader(), pipe, asset.size, progress);
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() || count.ok() != Some(asset.size) {
+    if !out.status.success() || result.is_err() {
         return Err(format!(
             "{} {}",
             tr("release.error"),
@@ -130,16 +166,22 @@ pub fn query(download: bool) -> Result<Vec<String>, String> {
     let _ = Notification::new("app.updates", Level::Success, "release.ready")
         .detail(&r.tag_name)
         .send();
-    Ok(vec![format!(
-        "ROSPlus {} · {}",
-        r.tag_name,
-        tr("release.ready")
-    )])
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn progress_counts_only_delivered_bytes() {
+        let bytes = vec![1; 33000];
+        let mut events = vec![];
+        transfer(&bytes[..], io::sink(), 33000, |n, t| events.push((n, t))).unwrap();
+        assert_eq!(events, [(0, 33000), (32768, 33000), (33000, 33000)]);
+        for total in [1, 33001] {
+            assert!(transfer(&bytes[..], io::sink(), total, |_, _| {}).is_err());
+        }
+    }
     #[test]
     fn stable_and_official_only() {
         let mut r = Release {
