@@ -3,6 +3,12 @@ struct Sample;
 impl Model for Sample {
     const TITLE: &'static str = "app.accounts";
     const HEADER: &'static str = "acct.header";
+    fn field(verb: &str) -> Option<&'static str> {
+        (verb == "password").then_some("acct.secret")
+    }
+    fn secret(verb: &str) -> bool {
+        verb == "password"
+    }
     fn actions(_: &str) -> Vec<Action> {
         vec![Action("revoke", "acct.revoke")]
     }
@@ -33,4 +39,20 @@ fn modal_can_cancel_without_running() {
     m.answer(false);
     assert!(!m.pending());
     assert!(!m.editing());
+}
+
+#[test]
+fn passwords_require_matching_input_before_confirmation() {
+    let mut m = Manager::<Sample>::new();
+    m.choose(Action("password", "acct.password"));
+    m.paste("temporary-pass");
+    m.input(Enter);
+    assert!(m.value.is_empty() && m.take_popup().is_none());
+    m.paste("not-matching");
+    m.input(Enter);
+    assert!(m.take_popup().is_some() && m.value.is_empty() && !m.editing());
+    assert!(!m.pending());
+    m.choose(Action("password", "acct.password"));
+    m.paste("no\nmultiline");
+    assert!(!m.editing() && m.value.is_empty());
 }
