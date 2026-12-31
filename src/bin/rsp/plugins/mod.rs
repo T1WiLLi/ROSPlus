@@ -1,3 +1,4 @@
+pub mod notifications;
 pub mod popup;
 // Compile-time registry. All windows use the same lifecycle and input routing.
 use crate::core::program::UiApplication;
