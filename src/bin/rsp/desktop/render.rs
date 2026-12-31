@@ -12,12 +12,15 @@ impl Desk {
         }
         let (a, bar, status) = layout(r, apps::bar());
         if apps::wallpaper() {
-            let key = (apps::custom(), apps::quality());
+            let key = (apps::source(), apps::quality());
             if self.wall_key != key || self.wall.as_ref().is_none_or(|b| b.area != r) {
                 self.wall_key = key;
                 self.picture = None;
-                self.wall = Some(if key.0 {
-                    crate::core::background::load()
+                self.wall = Some(match key.0 {
+                    apps::Wallpaper::Banner => {
+                        wallpaper::banner(r, key.1, self.cell_pixels, &mut self.picture)
+                    }
+                    apps::Wallpaper::Custom => crate::core::background::load()
                         .map(|img| {
                             if key.1 >= 8 {
                                 self.picture = self
@@ -26,9 +29,8 @@ impl Desk {
                             }
                             crate::core::background::paint(r, &img, key.1.min(7))
                         })
-                        .unwrap_or_else(|| wallpaper(r))
-                } else {
-                    wallpaper(r)
+                        .unwrap_or_else(|| wallpaper(r)),
+                    apps::Wallpaper::Mountains => wallpaper(r),
                 });
             }
             f.buffer_mut().clone_from(self.wall.as_ref().unwrap());

@@ -1,16 +1,14 @@
-# Copier à la racine de la partition FAT de la microSD sous le nom rsos.toml.
-# Format proposé pour ROSPlus. Remplacer les exemples avant démarrage.
+# Save this file as rsos.toml on the FAT boot partition.
 hostname = "rustserver"
 
 [wifi]
-country = "CA" # Adapter au pays où le Pi est utilisé.
-ssid = "NOM_DU_WIFI"
-password = 'MOT_DE_PASSE_WIFI'
+country = "CA" # Set this to the country where you use the Pi.
+ssid = "YOUR_WIFI_NAME"
+password = 'YOUR_WIFI_PASSWORD'
 
 [ssh]
 user = "adminpi"
-# Accepter les paquets système officiels signés par T1WiLLi.
-# Cette clé sert uniquement aux mises à jour. Elle ne donne aucun accès SSH.
+# Trust update packages signed by T1WiLLi. This does not grant SSH access.
 trust_official_updates = true
-# Coller la ligne complète du fichier .pub du PC, jamais la clé privée.
-authorized_keys = ["ssh-ed25519 REMPLACER_PAR_LA_CLE_PUBLIQUE"]
+# Paste the entire line from your .pub file. Never use a private key here.
+authorized_keys = ["ssh-ed25519 REPLACE_WITH_PUBLIC_KEY"]

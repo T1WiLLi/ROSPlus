@@ -21,6 +21,12 @@ pub(crate) const THEMES: [Color; 4] = [
     Color::Rgb(137, 220, 235),
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Wallpaper {
+    Banner,
+    Mountains,
+    Custom,
+}
 type StringCode = &'static str;
 #[derive(Default, Copy, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -52,8 +58,39 @@ pub(crate) struct Preferences {
     pub(crate) hide_hints: bool,
     pub(crate) quality: u8,
     pub(crate) custom: bool,
+    pub(crate) banner: bool,
     pub(crate) files: FileOptions,
     pub(crate) pins: Vec<PathBuf>,
+}
+impl Preferences {
+    fn fresh() -> Self {
+        Self {
+            banner: true,
+            quality: 7,
+            ..Self::default()
+        }
+    }
+    pub(crate) fn source(&self) -> Wallpaper {
+        if self.custom {
+            Wallpaper::Custom
+        } else if self.banner {
+            Wallpaper::Banner
+        } else {
+            Wallpaper::Mountains
+        }
+    }
+    pub(crate) fn cycle_source(&mut self, next: bool, cached: bool) {
+        use Wallpaper::*;
+        let source = match (self.source(), next) {
+            (Banner, true) | (Custom, false) => Mountains,
+            (Banner, false) | (Mountains, true) if cached => Custom,
+            (Banner, false) => Mountains,
+            _ => Banner,
+        };
+        self.custom = source == Custom;
+        self.banner = source == Banner;
+        self.hide_wallpaper = false;
+    }
 }
 fn read_positions<'de, D: serde::Deserializer<'de>>(
     d: D,
@@ -88,7 +125,7 @@ fn load_preferences() -> Preferences {
             p.pins.truncate(64);
             p
         })
-        .unwrap_or_default()
+        .unwrap_or_else(Preferences::fresh)
 }
 thread_local! {
     static PREFS: RefCell<Preferences> = RefCell::new(load_preferences());
@@ -148,8 +185,8 @@ pub fn quality() -> u8 {
         q.min(super::background::MAX_QUALITY)
     }
 }
-pub fn custom() -> bool {
-    PREFS.with_borrow(|p| p.custom)
+pub(crate) fn source() -> Wallpaper {
+    PREFS.with_borrow(Preferences::source)
 }
 pub fn bar() -> u8 {
     PREFS.with_borrow(|p| p.bar)
@@ -255,6 +292,21 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
         assert!(restored.files == p.files);
         assert_eq!(restored.pins, p.pins);
+    }
+    #[test]
+    fn existing_wallpaper_is_preserved_and_banner_is_selectable() {
+        let mut p: Preferences = serde_json::from_str(r#"{"custom":true,"quality":8}"#).unwrap();
+        assert_eq!(p.source(), Wallpaper::Custom);
+        p.cycle_source(true, true);
+        assert_eq!(p.source(), Wallpaper::Banner);
+        p.cycle_source(false, true);
+        assert_eq!(p.source(), Wallpaper::Custom);
+        assert_eq!(p.quality, 8);
+        let mut old: Preferences = serde_json::from_str(r#"{"custom":false}"#).unwrap();
+        assert_eq!(old.source(), Wallpaper::Mountains);
+        old.cycle_source(true, false);
+        assert_eq!(old.source(), Preferences::fresh().source());
+        assert_eq!(old.source(), Wallpaper::Banner);
     }
 }
 

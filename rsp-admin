@@ -14,7 +14,7 @@ confirm)
     test -f /run/rsp-pending
     systemctl stop rsp-guard.timer
     rm -f /run/rsp-pending /run/rsp-revert
-    echo "Connexion ROSPlus confirmée"
+    echo "ROSPlus connection confirmed"
     ;;
 doctor)
     echo "ROSPlus  /  Diagnostic"
@@ -27,7 +27,7 @@ doctor)
         printf '%-24s ' "$unit"
         systemctl is-active "$unit" || :
     done
-    sshd -t && echo 'Configuration SSH valide'
+    sshd -t && echo 'SSH configuration valid'
     systemctl --failed --no-pager --plain
     ;;
 logs)
@@ -38,10 +38,10 @@ repair)
     for unit in systemd-resolved systemd-timesyncd rsos-wifi ssh; do
         if systemctl is-failed -q "$unit"; then
             systemctl restart "$unit"
-            echo "$unit relancé"
+            echo "Restarted $unit"
         fi
     done
-    echo "Vérification des services terminée"
+    echo "Service checks complete"
     ;;
 reboot|poweroff)
     systemctl "$1"

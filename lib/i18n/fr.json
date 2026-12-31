@@ -241,5 +241,7 @@
   "files.pin_limit": "Limite de 64 éléments épinglés.",
   "files.mode": "Permissions",
   "files.empty_pins": " P pour épingler un fichier",
-  "files.hint": "O Options  P Épingler"
+  "files.hint": "O Options  P Épingler",
+  "wallpaper.default": "Fond d’écran ROSPlus par défaut",
+  "wallpaper.custom": "Image personnalisée"
 }

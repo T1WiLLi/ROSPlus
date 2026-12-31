@@ -73,6 +73,9 @@ pub fn download(url: String) -> Result<(), Error> {
     }
     result.map_err(|_| "Cache")
 }
+pub fn cached() -> bool {
+    path().is_ok_and(|p| p.symlink_metadata().is_ok_and(|m| m.is_file()))
+}
 pub fn load() -> Option<RgbImage> {
     let mut file = fs::OpenOptions::new()
         .read(true)

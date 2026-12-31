@@ -1,10 +1,10 @@
-## Changements et raisons
+## What changed and why?
 
-## Vérifications
-- [ ] `bash fmt.sh --check` et `cargo test --locked`
-- [ ] Pour une vue, vérifier souris, clavier, petite fenêtre et FR/EN.
-- [ ] Pour une opération sensible, préciser les droits nécessaires, le test d'annulation et la récupération.
-- [ ] Aucun secret, fichier Wi-Fi ou identifiant privé dans les exemples et captures.
+## Verification
+- [ ] Ran `bash fmt.sh --check` and `cargo test --locked`.
+- [ ] Tested keyboard, mouse, small windows and both languages for UI changes.
+- [ ] Documented privileges, cancellation and recovery for sensitive operations.
+- [ ] Removed secrets, Wi-Fi credentials and private identifiers from examples and screenshots.
 
-## Effets sur le Pi
-Indiquer les changements de mémoire, de démarrage ou de compatibilité et les limites des essais.
+## Impact on the Pi
+Describe changes to memory use, startup or compatibility and note anything you could not test.
