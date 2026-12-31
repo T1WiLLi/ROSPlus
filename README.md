@@ -83,7 +83,11 @@ Do not disturb hides banners and keeps collecting messages. System alerts, recov
 
 ## Updates
 
-The desktop checks GitHub at startup and hourly. A notification appears on the right. The taskbar button stays available after the notification fades. Open **Updates**, read the release notes and download the signed **ROSPlus.rsp** package. Review and apply it, then reconnect and **confirm within five minutes**. The recovery timer restores the previous files if confirmation never arrives.
+The desktop checks GitHub at startup and hourly. Open **Updates** from the notification or the taskbar. Review the release notes, save your work and close all other windows, including minimized terminals. Choose **Install update**. ROSPlus downloads the signed **ROSPlus.rsp** package, verifies it, installs it and reloads the desktop on the same SSH connection. The progress bar shows measured bytes during downloads and activity during other steps.
+
+Once the new desktop appears, choose **Keep this version** within five minutes of installation. Otherwise the recovery timer restores the previous files. If SSH drops, reconnect and open Updates. Advanced options include package inspection, history, manual installation, kernel trials and rollback. Only single-file desktop packages use the guided flow.
+
+When upgrading from 0.4.4 or 0.4.5, use the original download, check and install actions, reconnect and confirm within five minutes. The new workflow becomes available after installation.
 
 The desktop package leaves the card, kernel, login program and system helper in place. Set `trust_official_updates = false` before first boot to trust only local signing keys. A release must be newer than the installed version. In the integrated terminal, `rsp update --github` shows release notes and `rsp update --download` stages the package.
 
