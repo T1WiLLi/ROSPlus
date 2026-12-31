@@ -1,6 +1,8 @@
 use windows::Win;
 // Session state and event loop. Each child module owns one desktop behavior.
 mod inbox;
+#[cfg(test)]
+mod inbox_tests;
 mod keyboard;
 mod menus;
 mod notifications;
