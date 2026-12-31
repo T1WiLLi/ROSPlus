@@ -1,0 +1,50 @@
+#!/bin/sh
+# Fixed operations only. The updater accepts signed binaries and manage accepts public keys.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 SYSTEMD_PAGER=cat
+umask 077
+cd /
+if [ "${1:-}" = manage ]; then
+    shift
+    exec /usr/local/lib/rosplus/manage "$@"
+fi
+test "$#" = 1
+case "$1" in
+confirm)
+    test -f /run/rsp-pending
+    systemctl stop rsp-guard.timer
+    rm -f /run/rsp-pending /run/rsp-revert
+    echo "Connexion ROSPlus confirmée"
+    ;;
+doctor)
+    echo "ROSPlus  /  Diagnostic"
+    uname -r
+    uptime
+    free -b
+    df -h / /boot/firmware
+    ip -br -4 addr
+    for unit in ssh rsos-wifi systemd-networkd systemd-resolved systemd-timesyncd; do
+        printf '%-24s ' "$unit"
+        systemctl is-active "$unit" || :
+    done
+    sshd -t && echo 'Configuration SSH valide'
+    systemctl --failed --no-pager --plain
+    ;;
+logs)
+    journalctl -b -p warning --no-hostname --no-pager -r -n 60 -o short-iso | tr -d '\033'
+    ;;
+repair)
+    sshd -t
+    for unit in systemd-resolved systemd-timesyncd rsos-wifi ssh; do
+        if systemctl is-failed -q "$unit"; then
+            systemctl restart "$unit"
+            echo "$unit relancé"
+        fi
+    done
+    echo "Vérification des services terminée"
+    ;;
+reboot|poweroff)
+    systemctl "$1"
+    ;;
+*) exit 2;;
+esac

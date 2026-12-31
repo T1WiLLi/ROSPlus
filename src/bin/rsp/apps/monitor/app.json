@@ -1,0 +1,17 @@
+{
+  "slot": 3,
+  "title": "app.monitor",
+  "keywords": "cpu ram",
+  "color": [
+    148,
+    226,
+    213
+  ],
+  "sign": "▥",
+  "icon": [
+    "╭──────╮",
+    "│▂▅▇▃▆▂│",
+    "╰──────╯"
+  ],
+  "multiple": false
+}

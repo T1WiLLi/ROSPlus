@@ -1,0 +1,34 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Signed draft tag (vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rosplus-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: >-
+      github.repository == 'T1WiLLi/ROSPlus' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '48188781' &&
+      github.triggering_actor == 'T1WiLLi'
+    environment: release
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify signed release and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: bash .github/publish.sh

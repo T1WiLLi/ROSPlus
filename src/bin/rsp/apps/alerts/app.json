@@ -1,0 +1,17 @@
+{
+  "slot": 10,
+  "title": "app.alerts",
+  "keywords": "webhook notifications",
+  "color": [
+    243,
+    139,
+    168
+  ],
+  "sign": "!",
+  "icon": [
+    "  ╭──╮  ",
+    " ╭╯  ╰╮ ",
+    " ──●─── "
+  ],
+  "multiple": false
+}

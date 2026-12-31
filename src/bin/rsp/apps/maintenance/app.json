@@ -1,0 +1,17 @@
+{
+  "slot": 6,
+  "title": "app.maintenance",
+  "keywords": "outils systeme diagnostic",
+  "color": [
+    166,
+    227,
+    161
+  ],
+  "sign": "✚",
+  "icon": [
+    " ╭─┬─╮  ",
+    " │ ✚ │  ",
+    " ╰─┴─╯  "
+  ],
+  "multiple": false
+}

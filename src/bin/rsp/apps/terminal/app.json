@@ -1,0 +1,17 @@
+{
+  "slot": 1,
+  "title": "app.terminal",
+  "keywords": "bash shell",
+  "color": [
+    243,
+    139,
+    168
+  ],
+  "sign": ">_",
+  "icon": [
+    "╭──────╮",
+    "│ >_   │",
+    "╰──────╯"
+  ],
+  "multiple": true
+}

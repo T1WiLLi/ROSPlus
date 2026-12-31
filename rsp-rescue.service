@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore unconfirmed ROSPlus release
+ConditionPathExists=/var/lib/rosplus-updater/pending
+After=local-fs.target
+RequiresMountsFor=/boot/firmware
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/rosplus/system rescue
+TimeoutStartSec=6min
+Restart=on-failure
+RestartSec=15

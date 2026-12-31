@@ -1,0 +1,17 @@
+{
+  "slot": 2,
+  "title": "app.files",
+  "keywords": "files",
+  "color": [
+    249,
+    210,
+    138
+  ],
+  "sign": "▰",
+  "icon": [
+    "╭──╮    ",
+    "├──┴───╮",
+    "╰──────╯"
+  ],
+  "multiple": false
+}
