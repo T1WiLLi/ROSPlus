@@ -164,6 +164,7 @@ impl Desk {
         self.drag = None;
         self.notice.clear();
         match c {
+            Cmd::Notify(act) => self.notification_action(act, a),
             Cmd::Item(_, k) | Cmd::Open(k) => self.open(k, a),
             Cmd::Focus(id) => self.focus(id),
             Cmd::Task(id) => {

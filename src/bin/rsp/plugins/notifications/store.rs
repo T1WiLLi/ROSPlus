@@ -8,6 +8,19 @@ use std::{
 
 pub struct Store(pub(super) PathBuf);
 impl Store {
+    #[cfg(test)]
+    pub fn at(path: PathBuf) -> Self {
+        Self(path)
+    }
+    // Atomic replacement changes the inode. Skip parsing an unchanged inbox.
+    pub fn revision(&self) -> io::Result<(u64, i64, i64)> {
+        use std::os::unix::fs::MetadataExt;
+        match fs::symlink_metadata(&self.0) {
+            Ok(m) => Ok((m.ino(), m.mtime(), m.mtime_nsec())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok((0, 0, 0)),
+            Err(e) => Err(e),
+        }
+    }
     pub fn account() -> io::Result<Self> {
         let home = std::env::var_os("HOME")
             .filter(|h| !h.is_empty())
