@@ -8,6 +8,7 @@ cd "$work"
 mkdir .github
 cp "$project/.github/release-signers" .github/
 cp "$project"/{rsp-watch@.service,rsp-rescue.service,rsp-rescue.timer} .
+cp -r "$project/network" "$project/tests" .
 cp -r "$project"/{src,lib,assets,build.rs,Cargo.toml,Cargo.lock,rsos.example.toml,kernel.sh,bootstrap.sh,image.sh,smoke.sh,profile.sh,install-rsp.sh,grow-root.sh,rsp-admin,rsp-manage} .
 if ! command -v aarch64-linux-gnu-gcc >/dev/null; then
     # Avoid replacing gcc-multilib on the host.

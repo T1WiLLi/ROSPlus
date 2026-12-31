@@ -28,7 +28,7 @@ jobs:
       - name: Format and scripts
         run: |
           bash fmt.sh --check
-          for f in *.sh; do bash -n "$f"; done
+          for f in *.sh network/*.sh tests/*.sh; do bash -n "$f"; done
           for f in rsp-admin rsp-manage; do sh -n "$f"; done
           python3 -c 'import json; a,b=[json.load(open("lib/i18n/"+x+".json")) for x in ("fr","en")]; assert a.keys()==b.keys(),a.keys()^b.keys()'
       - name: Tests
