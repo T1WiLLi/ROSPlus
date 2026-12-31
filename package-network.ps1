@@ -5,7 +5,8 @@ param([Parameter(Mandatory)][string]$Directory,
 $ErrorActionPreference='Stop'
 $dir=(Resolve-Path -LiteralPath $Directory).Path
 $kernel=(Get-Content -Raw -LiteralPath "$dir/kernel-release").Trim()
-if($kernel -notmatch '^[a-zA-Z0-9.+_-]+-rsp050$'){throw 'Missing 0.5 trial kernel'}
+$expected=@{'0.5.0'='rsp050'; '0.6.0'='rsp060'}[$Version]
+if(!$expected -or $kernel -notmatch '^[a-zA-Z0-9.+_-]+$' -or !$kernel.EndsWith("-$expected")){throw 'Unexpected trial kernel'}
 foreach($f in 'rsp','kernel/Image','kernel/board.dtb','kernel/modules/modules.dep'){
     if(!(Test-Path -LiteralPath "$dir/$f" -PathType Leaf)){throw "Missing $f"}
 }
