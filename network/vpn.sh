@@ -54,8 +54,9 @@ EOF
 [Unit]
 Description=ROSPlus VPN-only DNS
 [Service]
-ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --interface=rsp0 --except-interface=lo --bind-interfaces --no-resolv --no-hosts --addn-hosts=/run/rsp-dns/hosts --local=/#/ --user=nobody --group=nogroup
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --pid-file= --log-facility=- --conf-file=/dev/null --interface=rsp0 --except-interface=lo --bind-interfaces --no-resolv --no-hosts --addn-hosts=/run/rsp-dns/hosts --local=/#/ --user=nobody --group=nogroup
 Restart=on-failure
+RestartSec=5
 ProtectHome=yes
 ProtectSystem=strict
 EOF

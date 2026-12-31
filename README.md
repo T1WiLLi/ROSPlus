@@ -48,6 +48,7 @@ Use a UTF-8 terminal with mouse support, at least 54 columns and 15 rows. Press 
 | **7** Settings | Choose the language, wallpaper, accent, taskbar, units and Files start view. |
 | **8** Services | Filter systemd units, inspect their logs and control supported services. |
 | **9** Accounts | Create members and agents, manage SSH access and permissions, or archive an account. |
+| **Security** | [Manage VPN clients, DNS, SSH protection and UFW](docs/security.md). |
 | **0** Alerts | Test an HTTPS webhook and configure resource, service and SSH alerts. |
 | **Updates** | Read release notes, stage a signed package, apply or roll back. |
 
@@ -125,6 +126,10 @@ ssh @pi rsp logs
 ```
 
 Reported memory usage is MemTotal minus MemAvailable. Sizes are bytes and rates are bytes per second. Process RSS can include shared pages. `rsp repair` only restarts failed monitored units. Use `rsp --help` in the integrated terminal for available commands.
+
+### Upgrading to 0.5.0
+
+Follow the [kernel trial and recovery steps](changelog/v0.5.0.md) before using the new Security app. This release requires a reboot. Use the integrated terminal for the trial.
 
 ### Account access
 
