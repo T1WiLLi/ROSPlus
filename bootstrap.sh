@@ -22,6 +22,7 @@ EOF
 chroot rootfs apt-get update -o APT::Update::Error-Mode=any
 chroot rootfs apt-get -y --no-install-recommends upgrade
 chroot rootfs apt-get -y --no-install-recommends install nano fdisk udev dbus libnss-systemd libpam-systemd dosfstools systemd-resolved systemd-timesyncd firmware-brcm80211
+chroot rootfs apt-get -y --no-install-recommends install ufw wireguard-tools dnsmasq-base nftables
 chroot rootfs apt-get clean
 rm -f rootfs/usr/sbin/policy-rc.d rootfs/etc/ssh/ssh_host_* rootfs/var/lib/dbus/machine-id rootfs/etc/dpkg/dpkg.cfg.d/99rsos-build
 truncate -s 0 rootfs/etc/machine-id

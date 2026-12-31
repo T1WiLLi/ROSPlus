@@ -30,6 +30,7 @@ cp ROSPlus.img ROSPlus.img.sha256 linux/.config "$project/dist/"
 version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
 out="$project/dist/v$version"
 mkdir -p "$out"
+bash "$project/stage-kernel.sh" "$out"
 cp target/aarch64-unknown-linux-musl/release/rsp "$out/"
 xz -T4 -3 -c ROSPlus.img > "$out/ROSPlus.img.xz"
 xz -t "$out/ROSPlus.img.xz"
