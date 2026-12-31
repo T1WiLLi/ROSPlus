@@ -35,6 +35,13 @@ impl Desk {
         let (x, y) = (e.column, e.row);
         self.hover = Some((x, y));
         self.keyboard = false;
+        if self.menu == Some(Menu::Notifications) {
+            match e.kind {
+                MouseEventKind::ScrollUp => return self.notification_key(Up, a),
+                MouseEventKind::ScrollDown => return self.notification_key(Down, a),
+                _ => {}
+            }
+        }
         if e.kind == MouseEventKind::Moved {
             if matches!(self.menu, Some(Menu::Context(..))) {
                 if let Some(index) = self.buttons.iter().position(|(r, _)| inside(*r, x, y)) {
@@ -145,8 +152,10 @@ impl Desk {
             }
             return true;
         }
-        if e.kind == MouseEventKind::Down(MouseButton::Left) && button == Some(Cmd::Open(10)) {
-            return self.command(Cmd::Open(10), a);
+        if e.kind == MouseEventKind::Down(MouseButton::Left) {
+            if let Some(c @ (Cmd::Open(10) | Cmd::Notify(_))) = button {
+                return self.command(c, a);
+            }
         }
         if e.kind == MouseEventKind::Down(MouseButton::Left)
             && !self.wins.iter().any(|w| !w.mini && inside(w.area(a), x, y))

@@ -5,6 +5,9 @@ impl Desk {
         if k.kind == KeyEventKind::Release {
             return true;
         }
+        if self.menu == Some(Menu::Notifications) {
+            return self.notification_key(k.code, a);
+        }
         let id = self.active().map(|i| self.wins[i].id);
         if let Some(Menu::Context(id, ..)) = self.menu {
             let actions = self.window_actions(id);
@@ -79,6 +82,7 @@ impl Desk {
             F(8) => id.map(Cmd::Hide),
             F(9) => id.map(Cmd::Zoom),
             F(10) => Some(Cmd::Mouse),
+            F(11) => Some(Cmd::Notify(inbox::Action::Toggle)),
             F(12) => Some(Cmd::Quit),
             _ => None,
         };
@@ -105,6 +109,7 @@ impl Desk {
             Char('q') => return self.command(Cmd::Quit, a),
             Char('t') => self.open(0, a),
             Char('c') => self.menu = Some(Menu::Calendar),
+            Char('n') => return self.command(Cmd::Notify(inbox::Action::Toggle), a),
             Char('/') => return self.command(Cmd::Search, a),
             Right | Tab | Down | Left | BackTab | Up => {
                 let forward = matches!(k.code, Right | Tab | Down);

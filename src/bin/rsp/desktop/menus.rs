@@ -17,6 +17,7 @@ impl Desk {
     pub(super) fn popup(&mut self, f: &mut Frame, a: Rect, m: Menu) {
         let mut list = vec![];
         let (width, height, title) = match m {
+            Menu::Notifications => return self.draw_inbox(f, a),
             Menu::Calendar => (29, 12, tr("common.calendar")),
             Menu::Start => (48, 14, tr("common.profile_alt")),
             Menu::Search => (38, APPS.len() as u16 + 4, tr("common.applications")),
@@ -108,7 +109,7 @@ impl Desk {
                     (tr("common.sign_out"), Cmd::Quit),
                 ]
             }
-            Menu::Power => {}
+            Menu::Power | Menu::Notifications => {}
             Menu::Context(id, ..) => list = self.window_actions(id).to_vec(),
             Menu::Help => {
                 let tips = [

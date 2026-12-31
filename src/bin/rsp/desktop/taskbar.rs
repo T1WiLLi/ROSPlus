@@ -80,6 +80,8 @@ impl Desk {
         );
         let search = if side {
             b.width
+        } else if b.width < 60 {
+            8
         } else if b.width < 70 {
             12
         } else {
@@ -106,6 +108,29 @@ impl Desk {
         let right = b.right();
         let mut pos = if side { y + 2 } else { x + start + search };
         let mut end = if side { bottom - 3 } else { right - 25 };
+        let unread = self.center.log.unread();
+        let size = if side { 1 } else { 6 };
+        end -= size;
+        let bell = if side {
+            Rect::new(x, end, b.width, 1)
+        } else {
+            Rect::new(end, y, size, 1)
+        };
+        let label = if side {
+            format!("✉  {unread}  F11")
+        } else {
+            format!("✉ {unread}")
+        };
+        if unread > 0 {
+            fill(f, bell, HI);
+        }
+        self.button(
+            f,
+            bell,
+            &label,
+            if unread > 0 { acc } else { DIM },
+            Cmd::Notify(inbox::Action::Toggle),
+        );
         if let Some(tag) = self.updates.available.clone() {
             let size = if side { 1 } else { (end - pos).min(11) };
             end -= size;

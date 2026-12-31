@@ -1,5 +1,6 @@
 use windows::Win;
 // Session state and event loop. Each child module owns one desktop behavior.
+mod inbox;
 mod keyboard;
 mod menus;
 mod notifications;
@@ -92,6 +93,7 @@ fn inner(r: Rect) -> Rect {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Cmd {
+    Notify(inbox::Action),
     Item(usize, usize),
     Open(usize),
     Task(usize),
@@ -116,6 +118,7 @@ enum Cmd {
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Menu {
+    Notifications,
     Start,
     Search,
     Calendar,
@@ -132,6 +135,7 @@ enum Drag {
     Select(usize, (u16, u16), (u16, u16)),
 }
 struct Desk {
+    center: inbox::Center,
     updates: notifications::Updates,
     wins: Vec<Win>,
     next: usize,
@@ -161,6 +165,7 @@ impl Default for Desk {
     fn default() -> Self {
         Self {
             updates: Default::default(),
+            center: Default::default(),
             wins: vec![],
             next: 1,
             menu: None,
@@ -241,6 +246,7 @@ pub fn run() -> io::Result<()> {
     )?;
     let mut t = Terminal::new(CrosstermBackend::new(stdout()))?;
     let mut d = Desk {
+        center: inbox::Center::account(),
         cell_pixels: sixel::probe(),
         ..Desk::default()
     };
@@ -253,7 +259,11 @@ pub fn run() -> io::Result<()> {
     let mut next = Instant::now() + Duration::from_secs(2);
     let mut dirty = true;
     loop {
-        dirty |= d.updates.poll();
+        if d.updates.poll() {
+            d.center.refresh();
+            dirty = true;
+        }
+        dirty |= d.center.expire();
         let mut needs_poll = false;
         d.wins.retain_mut(|w| {
             needs_poll |= w.view.pending();
@@ -272,6 +282,7 @@ pub fn run() -> io::Result<()> {
             true
         });
         if Instant::now() >= next {
+            d.center.refresh();
             s = meter.sample();
             d.history.insert(0, s.cpu as u64);
             d.history.truncate(180);
