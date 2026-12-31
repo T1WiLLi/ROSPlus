@@ -47,13 +47,21 @@ fn parse_check(lines: &[String]) -> Result<Option<State>, String> {
     if summary == "No staged release" {
         return Ok(None);
     }
-    // Only single-file desktop packages can safely follow the guided path.
-    if let Some(version) = summary
-        .strip_prefix("ROSPlus ")
-        .and_then(|s| s.strip_suffix(" · 1 files"))
-    {
-        if lines.len() == 3 && lines[2].split_whitespace().next() == Some("rsp") {
-            return Ok(Some(State::Ready(version.to_owned())));
+    // Accept only the desktop and its optional, signed management helper.
+    // APT, kernel and other payloads must go through advanced inspection.
+    if let Some(summary) = summary.strip_prefix("ROSPlus ") {
+        for (suffix, want) in [
+            (" · 1 files", &["rsp"][..]),
+            (" · 2 files", &["rsp", "rsp-manage"][..]),
+        ] {
+            if let Some(version) = summary.strip_suffix(suffix) {
+                let files = lines[2..]
+                    .iter()
+                    .map(|l| l.split_whitespace().next().unwrap_or(""));
+                if files.eq(want.iter().copied()) {
+                    return Ok(Some(State::Ready(version.to_owned())));
+                }
+            }
         }
     }
     Ok(Some(State::AdvancedOnly))
@@ -143,7 +151,15 @@ mod tests {
         vec![format!("ROSPlus {VERSION}"), summary.into()]
     }
     #[test]
-    fn never_apply_a_different_or_multi_file_package() {
+    fn accepts_only_the_exact_management_pair() {
+        let mut lines = status("ROSPlus 9.0.0 · 2 files");
+        lines.extend(["rsp  4000".into(), "rsp-manage  8000".into()]);
+        assert!(matches!(parse_check(&lines), Ok(Some(State::Ready(_)))));
+        lines[3] = "rsp-admin  8000".into();
+        assert!(matches!(parse_check(&lines), Ok(Some(State::AdvancedOnly))));
+    }
+    #[test]
+    fn never_apply_a_different_or_incomplete_package() {
         for summary in [
             "ROSPlus 8.0.0 · 1 files",
             "ROSPlus 9.0.0 · 2 files",
