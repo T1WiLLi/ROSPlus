@@ -60,6 +60,9 @@ impl Release {
     pub fn newer(&self) -> bool {
         self.valid() && version(&self.tag_name[1..]) > version(env!("CARGO_PKG_VERSION"))
     }
+    pub fn size(&self) -> u64 {
+        self.asset().map_or(0, |v| v.size)
+    }
     pub fn notes(&self) -> Vec<String> {
         let mut lines = vec![
             format!(
