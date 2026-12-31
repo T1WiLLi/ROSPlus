@@ -13,7 +13,7 @@ $ErrorActionPreference='Stop'
 if ($Target -notmatch '^[a-z][a-z0-9-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$') {throw 'Invalid target'}
 $root=(Resolve-Path -LiteralPath $Directory).Path.TrimEnd('\')
 $keyPath=(Resolve-Path -LiteralPath $Key).Path
-$files=@(Get-ChildItem -LiteralPath $root -File -Recurse -Force | Sort-Object FullName)
+$files=@(Get-ChildItem -LiteralPath $root -File -Recurse -Force | Sort-Object @{Expression={if($_.FullName -ceq (Join-Path $root 'rsp')){0}else{1}}},FullName)
 if (!$files.Count -or $files.Count -gt 2048) {throw 'File count'}
 $entries=@(foreach($file in $files) {
     $name=$file.FullName.Substring($root.Length+1).Replace('\','/')
