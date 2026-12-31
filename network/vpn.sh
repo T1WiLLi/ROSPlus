@@ -116,7 +116,10 @@ peer_add() {
 }
 vpn() {
     case "$1" in
-        boot) up; return;;
+        boot)
+            if [[ -f $state/private ]]; then restrict_ssh; fi
+            up
+            return;;
         vpn-on)
             read_input
             [[ $input =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,251}$ ]] || fail 'Enter a server IP or DNS name.'
