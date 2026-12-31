@@ -30,6 +30,10 @@ pub trait CliApplication: Program {
 
 /// The desktop owns positioning, borders and focus. Draw only in the supplied body.
 pub trait UiApplication: Program {
+    /// A desktop replacement must never dispose of unrelated open windows.
+    fn exclusive(&self) -> bool {
+        false
+    }
     fn take_request(&mut self) -> Option<Request> {
         None
     }
@@ -70,6 +74,7 @@ pub trait UiApplication: Program {
     }
 }
 pub enum Request {
+    ReloadDesktop,
     Edit(std::path::PathBuf),
     Copy(String),
 }

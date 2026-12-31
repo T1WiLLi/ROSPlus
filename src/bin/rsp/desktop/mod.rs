@@ -8,6 +8,7 @@ mod menus;
 mod notifications;
 mod pointer;
 mod render;
+mod session;
 mod sixel;
 mod taskbar;
 mod wallpaper;
@@ -237,7 +238,8 @@ impl Drop for Restore {
         let _ = disable_raw_mode();
     }
 }
-pub fn run() -> io::Result<()> {
+pub use session::run;
+fn desktop(resume: bool, failed: bool) -> io::Result<bool> {
     enable_raw_mode()?;
     let _guard = Restore;
     execute!(
@@ -253,6 +255,15 @@ pub fn run() -> io::Result<()> {
         ..Desk::default()
     };
     apps::set_graphics(d.cell_pixels.is_some());
+    if resume {
+        d.open(10, areas(t.get_frame().area()).0);
+        if failed {
+            d.modal = Some((
+                0,
+                crate::plugins::popup::Popup::error(tr("upgrade.reload_failed")),
+            ));
+        }
+    }
     let mut meter = Meter::default();
     meter.sample();
     std::thread::sleep(Duration::from_millis(110));
@@ -295,6 +306,15 @@ pub fn run() -> io::Result<()> {
             if let Some(request) = d.active().and_then(|i| d.wins[i].view.take_request()) {
                 use crate::core::program::Request;
                 match request {
+                    Request::ReloadDesktop => {
+                        if d.wins.len() == 1 {
+                            return Ok(true);
+                        }
+                        d.modal = Some((
+                            0,
+                            crate::plugins::popup::Popup::warning(tr("upgrade.close_others")),
+                        ));
+                    }
                     Request::Edit(path) => {
                         d.launch(
                             0,
@@ -310,12 +330,7 @@ pub fn run() -> io::Result<()> {
                 dirty = true;
             }
             if let Some(i) = d.active() {
-                if let Some(p) = d.wins[i].view.take_popup() {
-                    d.modal = Some((d.wins[i].id, p));
-                    d.drag = None;
-                    d.preview = None;
-                    dirty = true
-                }
+                dirty |= d.present_popup(i);
             }
         }
         if dirty {
@@ -357,6 +372,9 @@ pub fn run() -> io::Result<()> {
             }
             continue;
         }
+        if d.wins.iter().any(|w| w.view.exclusive()) {
+            continue;
+        }
         let ok = match ev {
             Event::Key(k) => d.key(k, a, &s),
             Event::Mouse(e) if d.mouse && a.width >= 40 && a.height >= 13 => d.mouse(e, a, &s),
@@ -380,5 +398,5 @@ pub fn run() -> io::Result<()> {
             break;
         }
     }
-    Ok(())
+    Ok(false)
 }
