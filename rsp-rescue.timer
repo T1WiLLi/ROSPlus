@@ -1,0 +1,10 @@
+[Unit]
+Description=ROSPlus release confirmation window
+
+[Timer]
+OnActiveSec=5min
+AccuracySec=1s
+Unit=rsp-rescue.service
+
+[Install]
+WantedBy=timers.target

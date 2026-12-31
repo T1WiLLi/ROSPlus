@@ -1,0 +1,17 @@
+{
+  "slot": 4,
+  "title": "app.network",
+  "keywords": "wifi network",
+  "color": [
+    137,
+    180,
+    250
+  ],
+  "sign": "⇅",
+  "icon": [
+    "   ◇    ",
+    " ┌─┴──┐ ",
+    " ◇    ◇ "
+  ],
+  "multiple": false
+}

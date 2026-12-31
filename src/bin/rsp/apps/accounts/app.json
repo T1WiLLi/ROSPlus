@@ -1,0 +1,17 @@
+{
+  "slot": 9,
+  "title": "app.accounts",
+  "keywords": "users comptes ssh agents",
+  "color": [
+    249,
+    226,
+    175
+  ],
+  "sign": "♙",
+  "icon": [
+    "  ╭──╮  ",
+    "  ╰──╯  ",
+    " ╭────╮ "
+  ],
+  "multiple": false
+}

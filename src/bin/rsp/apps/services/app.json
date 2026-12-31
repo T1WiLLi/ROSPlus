@@ -1,0 +1,17 @@
+{
+  "slot": 8,
+  "title": "app.services",
+  "keywords": "systemd units démons",
+  "color": [
+    137,
+    180,
+    250
+  ],
+  "sign": "⚙",
+  "icon": [
+    "╭──────╮",
+    "│ ▶  ■ │",
+    "╰──────╯"
+  ],
+  "multiple": false
+}

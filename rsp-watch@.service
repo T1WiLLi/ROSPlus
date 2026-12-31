@@ -1,0 +1,16 @@
+[Unit]
+Description=ROSPlus alert watcher for %i
+After=network-online.target
+ConditionPathExists=/home/%i/.rsp-alerts.json
+
+[Service]
+Type=simple
+User=%i
+Environment=HOME=/home/%i
+ExecStart=/usr/local/bin/rsp watch
+Restart=on-failure
+RestartSec=60
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

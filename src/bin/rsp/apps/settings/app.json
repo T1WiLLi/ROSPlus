@@ -1,0 +1,17 @@
+{
+  "slot": 7,
+  "title": "app.settings",
+  "keywords": "settings preferences",
+  "color": [
+    250,
+    179,
+    135
+  ],
+  "sign": "⚙",
+  "icon": [
+    " ──●─── ",
+    " ─●──── ",
+    " ────●─ "
+  ],
+  "multiple": false
+}
