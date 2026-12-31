@@ -35,6 +35,54 @@ client=(ssh -4 -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=acc
 "${client[@]}" 'rsp status --json' | grep -q '"ram_available"'
 if "${client[@]}" 'bash'; then exit 1; fi
 "${client[@]}" 'rsp logs'
+manage=/usr/local/lib/rosplus/manage
+deny() { if "$@"; then echo 'Unexpected permission'; exit 1; fi; }
+deny "$manage" delete root
+deny "$manage" delete adminpi
+deny "$manage" member-create rsp-fake
+"$manage" member-create alice
+deny "$manage" password-only alice
+deny "$manage" password alice <<< short
+"$manage" key alice </testkey.pub
+"$manage" key-only alice
+member=(ssh -4 -o BatchMode=yes -i /testkey alice@127.0.0.1)
+"${member[@]}" 'rsp status --json' | grep -q '"ram_available"'
+"$manage" observer alice
+sudo -l -U alice /usr/local/lib/rosplus/admin doctor
+deny sudo -l -U alice /usr/local/lib/rosplus/admin reboot
+"$manage" member alice
+deny sudo -l -U alice /usr/local/lib/rosplus/admin doctor
+printf '#!/bin/sh\necho synthetic-password-47\n' >/ask
+chmod 700 /ask
+export SSH_ASKPASS=/ask SSH_ASKPASS_REQUIRE=force DISPLAY=:0
+password=(ssh -4 -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password alice@127.0.0.1)
+"$manage" password alice <<< synthetic-password-47
+deny "${password[@]}" 'rsp status --json'
+"$manage" password-only alice
+deny "${member[@]}" 'rsp status --json'
+"${password[@]}" 'rsp status --json' | grep -q '"ram_available"'
+"$manage" either alice
+"${password[@]}" 'rsp status --json' | grep -q '"ram_available"'
+"${member[@]}" 'rsp status --json' | grep -q '"ram_available"'
+"$manage" create sensor
+deny "$manage" observer rsp-sensor
+deny "$manage" password rsp-sensor <<< synthetic-password-47
+"$manage" key rsp-sensor </testkey.pub
+agent=(ssh -4 -o BatchMode=yes -i /testkey rsp-sensor@127.0.0.1)
+"${agent[@]}" 'bash' | grep -q '"ram_available"'
+"${client[@]}" 'rsp status --json' | grep -q '"ram_available"'
+"$manage" revoke alice
+deny "${member[@]}" 'rsp status --json'
+deny "${password[@]}" 'rsp status --json'
+"$manage" revoke rsp-sensor
+deny "${agent[@]}" 'rsp status --json'
+sleep 3
+"$manage" delete rsp-sensor
+"$manage" delete alice
+test -d /home/.rosplus-archive/alice-1001
+deny id alice
+deny id rsp-sensor
+"${client[@]}" 'rsp status --json' | grep -q '"ram_available"'
 touch /var/lib/rsos/done
 rm /boot/firmware/rsos.toml
 /usr/local/sbin/rsos-firstboot
@@ -42,7 +90,7 @@ echo RSOS_BOOT_OK >/dev/console
 EOF
 find . -path './usr/share/doc' -prune -o -path './var/cache/apt' -prune -o -path './var/lib/apt/lists' -prune -o -print0 | cpio --null -o -H newc >../test.cpio
 cd ../..
-timeout 130 qemu-system-aarch64 -M virt -cpu cortex-a72 -m 1024 -smp 4 -nographic -no-reboot \
+timeout 260 qemu-system-aarch64 -M virt -cpu cortex-a72 -m 1024 -smp 4 -nographic -no-reboot \
   -kernel boot/kernel8.img -initrd "$work/test.cpio" \
   -append 'console=ttyAMA0 rootfstype=ramfs rdinit=/init systemd.show_status=yes random.trust_cpu=on' >smoke.log 2>&1 || true
 grep -q '^RSOS_BOOT_OK' smoke.log || { tail -60 smoke.log; exit 1; }

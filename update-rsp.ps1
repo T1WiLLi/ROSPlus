@@ -4,6 +4,7 @@ param([string]$Target='adminpi@rustserver.local',
       [string]$Binary="$PSScriptRoot\dist\rsp",
       [string]$Version,
       [switch]$StageOnly,
+      [switch]$IncludeManage,
       [string]$OutFile)
 $ErrorActionPreference='Stop'
 if (!$Version) {
@@ -17,8 +18,10 @@ $dir=Join-Path $PSScriptRoot ('.rsp-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $dir
 try {
     [IO.File]::WriteAllBytes((Join-Path $dir 'rsp'),$payload)
+    if ($IncludeManage) { Copy-Item -LiteralPath "$PSScriptRoot\rsp-manage" -Destination $dir }
     & "$PSScriptRoot\send-system.ps1" -Directory $dir -Version $Version -Target $Target -Key $Key -Apply:(!$StageOnly) -OutFile $OutFile
 } finally {
     Remove-Item -LiteralPath (Join-Path $dir 'rsp') -ErrorAction SilentlyContinue
+    if ($IncludeManage) { Remove-Item -LiteralPath (Join-Path $dir 'rsp-manage') -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $dir
 }

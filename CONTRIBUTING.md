@@ -2,7 +2,7 @@
 
 Start from an up-to-date `main`. Create a branch and open a pull request in English. Explain what users will notice, how you tested the change and any migration or recovery steps. Remove private keys, real credentials and hardware identifiers from examples.
 
-**Review policy** — Contributor pull requests need approval from [@T1WiLLi](https://github.com/T1WiLLi), the code owner for every path. New commits dismiss stale approvals. Resolve review conversations and pass **ROSPlus CI** before squash merging. Only the repository administrator can use the review exception for their own PR. The CI requirement applies independently.
+**Review policy** — Contributor pull requests need approval from [@T1WiLLi](https://github.com/T1WiLLi), the code owner for every path. New commits dismiss stale approvals. Resolve review conversations and pass **ROSPlus CI** before merging with a merge commit to preserve the branch history. Only the repository administrator can use the review exception for their own PR. The CI requirement applies independently.
 
 ## Local checks
 

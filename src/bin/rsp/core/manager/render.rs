@@ -8,10 +8,16 @@ impl<M: Model> Manager<M> {
         let (mut title, mut sub, mut lines) = if let Some(id) = &self.target {
             (
                 format!(" ‹ {id}"),
-                tr("common.back").into(),
+                M::subtitle(id),
                 M::actions(id)
                     .iter()
-                    .map(|a| Line::from(format!("  › {}", tr(a.1))))
+                    .map(|a| {
+                        Line::from(format!("  › {}", tr(a.1))).fg(match a.0 {
+                            "delete" | "revoke" => PINK,
+                            "key-only" | "password-only" | "either" => MINT,
+                            _ => TEXT,
+                        })
+                    })
                     .collect(),
             )
         } else {
@@ -38,8 +44,12 @@ impl<M: Model> Manager<M> {
         };
         if let Some(a) = &self.action {
             title = format!(" ‹ {}", tr(a.1));
-            sub = tr(M::field(a.0).unwrap_or("common.confirm_operation")).into();
-            let value = if a.0 == "url" {
+            sub = if self.repeat.is_some() {
+                tr("common.repeat").into()
+            } else {
+                tr(M::field(a.0).unwrap_or("common.confirm_operation")).into()
+            };
+            let value = if a.0 == "url" || M::secret(a.0) {
                 "•".repeat(self.value.len().min(16))
             } else {
                 self.value.clone()

@@ -20,6 +20,18 @@ pub struct Action(pub &'static str, pub &'static str);
 pub trait Model: Send + 'static {
     const TITLE: &'static str;
     const HEADER: &'static str;
+    fn subtitle(_id: &str) -> String {
+        tr("common.back").into()
+    }
+    fn stay(_verb: &str) -> bool {
+        false
+    }
+    fn min_rows() -> usize {
+        6
+    }
+    fn secret(_verb: &str) -> bool {
+        false
+    }
     fn actions(id: &str) -> Vec<Action>;
     fn run(id: &str, verb: &str, value: &str) -> ResultPage;
     fn field(_verb: &str) -> Option<&'static str> {
@@ -44,6 +56,8 @@ struct Manager<M> {
     target: Option<String>,
     action: Option<Action>,
     value: String,
+    stay: bool,
+    repeat: Option<String>,
     popup: Option<Popup>,
     work: Option<Receiver<ResultPage>>,
     report: Option<Report>,
@@ -51,26 +65,36 @@ struct Manager<M> {
     previous: usize,
 }
 pub fn launch<M: Model>() -> crate::plugins::Launch {
-    let mut m = Manager::<M> {
-        rows: vec![],
-        shown: vec![],
-        list: ListState::default(),
-        query: String::new(),
-        filter: false,
-        target: None,
-        action: None,
-        value: String::new(),
-        popup: None,
-        work: None,
-        report: None,
-        model: std::marker::PhantomData,
-        previous: 0,
-    };
+    let mut m = Manager::<M>::new();
     m.run("list");
     Ok(Box::new(m))
 }
 impl<M: Model> Manager<M> {
+    fn new() -> Self {
+        Self {
+            rows: vec![],
+            shown: vec![],
+            list: ListState::default(),
+            query: String::new(),
+            filter: false,
+            target: None,
+            action: None,
+            value: String::new(),
+            stay: false,
+            repeat: None,
+            popup: None,
+            work: None,
+            report: None,
+            model: std::marker::PhantomData,
+            previous: 0,
+        }
+    }
+}
+impl<M: Model> Manager<M> {
     fn run(&mut self, verb: &'static str) {
+        if verb != "info" {
+            self.stay = M::stay(verb);
+        }
         let id = self.target.clone().unwrap_or_default();
         let value = std::mem::take(&mut self.value);
         let (tx, rx) = mpsc::channel();
@@ -85,6 +109,7 @@ impl<M: Model> Manager<M> {
             self.list.idx = self.previous;
         }
         self.action = None;
+        self.repeat = None;
         self.value.clear()
     }
     fn search(&mut self) {
@@ -110,9 +135,22 @@ impl<M: Model> Manager<M> {
     }
     fn confirm(&mut self) {
         if let Some(a) = &self.action {
+            if M::secret(a.0) {
+                if let Some(first) = self.repeat.take() {
+                    if self.value != first {
+                        self.value.clear();
+                        self.action = None;
+                        self.popup = Some(Popup::error(tr("common.mismatch")));
+                        return;
+                    }
+                } else {
+                    self.repeat = Some(std::mem::take(&mut self.value));
+                    return;
+                }
+            }
             let name: &str = if a.0 == "repair" {
                 "SSH · Wi-Fi · DNS · NTP"
-            } else if a.0 == "create" {
+            } else if matches!(a.0, "create" | "member-create") {
                 &self.value
             } else {
                 self.target.as_deref().unwrap_or("")
@@ -140,6 +178,7 @@ impl<M: Model> Manager<M> {
             };
             match k {
                 Esc => {
+                    self.repeat = None;
                     text.clear();
                     self.action = None;
                     self.filter = false
@@ -168,7 +207,10 @@ impl<M: Model> Manager<M> {
         match k {
             Esc | Backspace | Left => {
                 if self.target.is_some() {
-                    self.reset()
+                    self.reset();
+                    if self.stay {
+                        self.run("list")
+                    }
                 } else {
                     self.query.clear();
                     self.search()
@@ -209,6 +251,9 @@ impl<M: Model> Program for Manager<M> {
     }
 }
 impl<M: Model> UiApplication for Manager<M> {
+    fn close(&mut self) -> bool {
+        self.work.is_none()
+    }
     fn dimensions(&self) -> (u16, u16) {
         if self.action.is_some() {
             return (62, 8);
@@ -216,7 +261,7 @@ impl<M: Model> UiApplication for Manager<M> {
         if let Some(id) = &self.target {
             (60, M::actions(id).len().max(1) as u16 + 5)
         } else {
-            (76, self.rows.len().clamp(6, 17) as u16 + 5)
+            (76, self.rows.len().clamp(M::min_rows(), 17) as u16 + 5)
         }
     }
     fn preferred(&mut self, w: u16) -> (u16, u16) {
@@ -260,8 +305,12 @@ impl<M: Model> UiApplication for Manager<M> {
                 use crate::plugins::notifications::{Level, Notification};
                 let _ =
                     Notification::new(M::TITLE, Level::Success, "notifications.completed").send();
-                self.reset();
-                self.run("list");
+                if self.stay {
+                    self.list = ListState::default();
+                } else {
+                    self.reset();
+                    self.run("list");
+                }
                 self.list.notice = tr("mgr.done").into()
             }
             Err(e) => {
@@ -300,6 +349,15 @@ impl<M: Model> UiApplication for Manager<M> {
         }
     }
     fn paste(&mut self, v: &str) {
+        if self.action.as_ref().is_some_and(|a| M::secret(a.0)) {
+            if v.chars().any(char::is_control) || self.value.len() + v.len() > 128 {
+                self.reset();
+                self.popup = Some(Popup::error(tr("common.invalid_secret")));
+            } else {
+                self.value.push_str(v)
+            }
+            return;
+        }
         if self.editing() {
             for c in v.trim().chars().take(2048) {
                 self.input(Char(c))
@@ -316,50 +374,14 @@ impl<M: Model> UiApplication for Manager<M> {
             self.reset()
         }
     }
-    fn mouse(&mut self, e: MouseEvent, r: Rect, _: &Status) {
-        if self.work.is_some() {
-            return;
-        }
-        if self.report.is_some() {
-            match e.kind {
-                MouseEventKind::ScrollDown => self.input(Down),
-                MouseEventKind::ScrollUp => self.input(Up),
-                MouseEventKind::Down(_) if e.row <= r.y + 1 => self.input(Esc),
-                _ => {}
-            }
-            return;
-        }
-        if self.editing() {
-            if matches!(e.kind, MouseEventKind::Down(_)) {
-                self.input(if e.row == r.y { Esc } else { Enter });
-                if self.action.is_none()
-                    && self
-                        .target
-                        .as_deref()
-                        .is_some_and(|id| M::direct(id).is_some())
-                {
-                    self.reset()
-                }
-            }
-            return;
-        }
-        let header = if self.target.is_some() {
-            Esc
-        } else {
-            match e.column.saturating_sub(r.x) {
-                0..=4 => Char('r'),
-                5..=9 if M::extra().is_some() => Char('+'),
-                _ => Char('/'),
-            }
-        };
-        if let Some(k) = self.list.click(e, r, header, Enter) {
-            self.input(k)
-        }
+    fn mouse(&mut self, e: MouseEvent, r: Rect, s: &Status) {
+        self.handle_mouse(e, r, s)
     }
     fn draw(&mut self, f: &mut Frame, r: Rect, s: &Status) {
         self.render(f, r, s)
     }
 }
+mod mouse;
 mod render;
 #[cfg(test)]
 mod tests;

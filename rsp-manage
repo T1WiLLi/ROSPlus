@@ -22,63 +22,171 @@ case "$verb" in
         journalctl -b --no-pager --since '5 minutes ago' -n 4096 -o cat _COMM=sshd + _PID=1 |
             awk '/Failed (password|publickey)|Invalid user/{s++} /Scheduled restart job/{r++} END{print s+0,r+0}'
         exit;;
-    create|key|revoke) ;;
+    create|member-create|key|password|key-only|password-only|either|member|observer|revoke|delete) ;;
     *) exit 2;;
 esac
 
+fail() { echo "$1" >&2; exit 2; }
 exec 8>/run/rsp-account.lock
-flock -n 8
+flock -n 8 || fail 'Another account change is in progress.'
 dir=/etc/rosplus/agents
 install -d -m755 /etc/rosplus "$dir"
-if [ "$verb" = create ]; then
-    printf '%s\n' "$id" | grep -Eq '^[a-z][a-z0-9_-]{0,23}$'
-    name=rsp-$id
-    if getent passwd "$name" >/dev/null || test -e "$dir/$name.uid"; then exit 2; fi
-    useradd --no-create-home -d / -s /usr/local/bin/rsp-login -- "$name"
-    id -u "$name" >"$dir/$name.uid"
-    exit
-fi
-printf '%s\n' "$id" | grep -Eq '^rsp-[a-z][a-z0-9_-]{0,23}$'
-test "$(cat "$dir/$id.uid")" = "$(id -u "$id")"
-test "$(getent passwd "$id" | cut -d: -f7)" = /usr/local/bin/rsp-login
-if [ "$verb" = revoke ]; then
-    rm -f -- "$dir/$id"
-    exit
-fi
-IFS=' ' read -r type data rest
-test "$type" = ssh-ed25519
-test "${#data}" = 68
-case "$data" in *[!a-zA-Z0-9+/]*) exit 2;; esac
-tmp=$(mktemp "$dir/.public.XXXXXX")
+shell=/usr/local/bin/rsp-login
+case "$verb" in
+    create) id=rsp-$id;;
+    member-create) case "$id" in rsp-*) fail 'Reserved agent prefix.';; esac;;
+esac
+agent=no
+home=/home/$id
+case "$id" in
+    rsp-*) agent=yes; home=/; short=${id#rsp-};;
+    *) short=$id;;
+esac
+printf '%s\n' "$short" | grep -Eq '^[a-z][a-z0-9_-]{0,23}$' || fail 'Invalid login name.'
+test "$id" != root && test "$id" != "${SUDO_USER:-}" || fail 'Protected account.'
+owner=$(cat /var/lib/rsos/pending)
+test -n "$owner" && test "$owner" != "$id" || fail 'Protected owner.'
+key=$dir/$id
 conf=/etc/ssh/sshd_config.d/05-rosplus-$id.conf
-made=0
+grant=/etc/sudoers.d/rsp_member_$id
+state=$key.mode
+case "$verb" in
+    create|member-create)
+        for path in "$key" "$key.uid" "$state" "$grant" "$conf" "/home/$id"; do
+            if test -e "$path" || test -L "$path"; then fail 'Name already in use.'; fi
+        done
+        if getent passwd "$id" >/dev/null || getent group "$id" >/dev/null; then fail 'Name already in use.'; fi
+        # Avoid reassigning the UID of a deleted member to another managed account.
+        last=999
+        if test -f "$dir/.last"; then last=$(cat "$dir/.last"); fi
+        uid=$((last+1))
+        while getent passwd "$uid" >/dev/null || getent group "$uid" >/dev/null; do uid=$((uid+1)); done
+        test "$uid" -lt 60000
+        echo "$uid" >"$dir/.last"
+        create=-m
+        if test "$agent" = yes; then create=-M; fi
+        useradd "$create" -U -u "$uid" -d "$home" -s "$shell" -- "$id"
+        echo "$uid" >"$key.uid"
+        if test "$agent" = no; then chmod 700 "$home"; fi
+        exit;;
+esac
+uid=$(cat "$key.uid") || fail 'Unmanaged account.'
+test "$uid" -ge 1000 && test "$uid" = "$(id -u "$id")" &&
+    test "$(getent passwd "$id" | cut -d: -f6,7)" = "$home:$shell" || fail 'Account identity changed.'
+if test "$agent" = yes; then
+    case "$verb" in key|revoke|delete) ;; *) fail 'Status agents require a key.';; esac
+fi
+tmp=$(mktemp -d "$dir/.change.XXXXXX")
+rollback=no
 cleanup() {
-    rm -f -- "$tmp" "$tmp.conf"
-    if [ "$made" = 1 ]; then rm -f -- "$conf"; fi
+    if test "$rollback" = yes; then
+        if test -f "$tmp/old"; then mv -Tf "$tmp/old" "$conf"; else rm -f "$conf"; fi
+        sshd -t && systemctl reload ssh || echo 'Check SSH configuration.' >&2
+    fi
+    rm -f "$tmp/old" "$tmp/new" "$tmp/data"
+    rmdir "$tmp"
 }
 trap cleanup EXIT
-printf 'ssh-ed25519 %s\n' "$data" >"$tmp"
-ssh-keygen -lf "$tmp" >/dev/null
-printf 'restrict,command="rsp status --json" ssh-ed25519 %s\n' "$data" >"$tmp"
-chmod 644 "$tmp"
-if [ ! -e "$conf" ]; then
-    cat >"$tmp.conf" <<EOF
+case "$verb" in
+    member) rm -f "$grant" "$key.observer"; exit;;
+    observer)
+        admin=/usr/local/lib/rosplus/admin
+        echo "$id ALL=(root) NOPASSWD: $admin doctor, $admin logs" >"$tmp/data"
+        chmod 440 "$tmp/data"
+        visudo -cf "$tmp/data" >/dev/null
+        mv -Tf "$tmp/data" "$grant"
+        touch "$key.observer"
+        exit;;
+    password)
+        IFS= read -r password
+        test "${#password}" -ge 12 && test "${#password}" -le 128 &&
+            ! printf '%s' "$password" | grep -q '[:[:cntrl:]]' || fail 'Use 12-128 bytes without colons or controls.'
+        printf '%s:%s\n' "$id" "$password" | chpasswd
+        unset password
+        # Changing a password never implicitly enables SSH password login.
+        exit;;
+    key)
+        IFS=' ' read -r type data rest
+        test "$type" = ssh-ed25519 && test "${#data}" = 68 || fail 'Expected an Ed25519 public key.'
+        case "$data" in *[!a-zA-Z0-9+/]*) fail 'Invalid public key.';; esac
+        printf 'ssh-ed25519 %s\n' "$data" >"$tmp/data"
+        ssh-keygen -lf "$tmp/data" >/dev/null
+        if test "$agent" = yes; then
+            printf 'restrict,command="rsp status --json" ssh-ed25519 %s\n' "$data" >"$tmp/data"
+        fi
+        chmod 644 "$tmp/data"
+        mv -Tf "$tmp/data" "$key"
+        if test "$agent" = no; then exit; fi
+        verb=key-only;;
+    delete)
+        if grep -sEq "^Uid:[[:space:]]+$uid[[:space:]]" /proc/[0-9]*/status; then fail 'Sign out all sessions before deletion.'; fi
+        if test "$agent" = no; then
+            install -d -m700 /home/.rosplus-archive
+            test ! -L "$home" && test -d "$home" && test ! -e "/home/.rosplus-archive/$id-$uid" || fail 'Check home directory.'
+        fi;;
+esac
+
+if test -f "$conf"; then cp -p "$conf" "$tmp/old"; fi
+rollback=yes
+if test "$verb" = revoke || test "$verb" = delete; then
+    rm -f "$conf"
+else
+    pub=yes
+    pass=no
+    methods=publickey
+    case "$verb" in
+        either) pass=yes; methods='publickey password';;
+        password-only) pub=no; pass=yes; methods=password;;
+        key-only) ;;
+        *) exit 2;;
+    esac
+    if test "$pub" = yes && ! test -s "$key"; then fail 'Install a public key first.'; fi
+    if test "$pass" = yes && ! passwd -S "$id" | grep -q ' P '; then fail 'Set a password first.'; fi
+    cat >"$tmp/new" <<EOF
 AllowUsers $id@192.168.0.0/16 $id@10.0.0.0/8 $id@172.16.0.0/12 $id@127.0.0.1
 Match User $id
-    AuthorizedKeysFile $dir/$id
-    ForceCommand rsp status --json
-    PermitTTY no
+    AuthorizedKeysFile $key
+    PubkeyAuthentication $pub
+    PasswordAuthentication $pass
+    AuthenticationMethods $methods
     DisableForwarding yes
     PermitUserRC no
 EOF
-    made=1
-    mv -T "$tmp.conf" "$conf"
+    if test "$agent" = yes; then
+        printf '    ForceCommand rsp status --json\n    PermitTTY no\n' >>"$tmp/new"
+    fi
+    mv -Tf "$tmp/new" "$conf"
 fi
 sshd -t
 effective=$(sshd -T -C "user=$id,host=localhost,addr=127.0.0.1")
-for line in "authorizedkeysfile $dir/$id" 'forcecommand rsp status --json' 'permittty no' 'disableforwarding yes' 'passwordauthentication no'; do
-    printf '%s\n' "$effective" | grep -Fxq "$line"
-done
+check() { printf '%s\n' "$effective" | grep -Fxq "$1" || fail "Unexpected SSH setting: $1"; }
+if test -e "$conf"; then
+    check "authorizedkeysfile $key"
+    check "passwordauthentication $pass"
+    check "pubkeyauthentication $pub"
+    check "authenticationmethods $methods"
+    check 'disableforwarding yes'
+    if test "$agent" = yes; then check 'forcecommand rsp status --json'; check 'permittty no'; fi
+else
+    if printf '%s\n' "$effective" | grep -Fq "allowusers $id@"; then fail 'Other SSH rule still grants access.'; fi
+fi
 systemctl reload ssh
-made=0
-mv -Tf "$tmp" "$dir/$id"
+# Wait for the listener to return after SIGHUP before reporting success.
+for attempt in 1 2 3 4 5; do
+    if ss -Hlt 'sport = :22' | grep -q LISTEN; then break; fi
+    sleep 1
+done
+ss -Hlt 'sport = :22' | grep -q LISTEN || fail 'SSH did not resume listening.'
+rollback=no
+case "$verb" in
+    revoke|delete)
+        rm -f "$state" "$key"
+        passwd -l "$id" >/dev/null
+        if test "$verb" = delete; then
+            rm -f "$grant"
+            userdel "$id"
+            if test "$agent" = no; then mv -T "$home" "/home/.rosplus-archive/$id-$uid"; fi
+            rm -f "$key.uid" "$key.observer"
+        fi;;
+    *) echo "$verb" >"$state"; chmod 644 "$state";;
+esac

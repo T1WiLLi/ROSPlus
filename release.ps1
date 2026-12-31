@@ -12,7 +12,7 @@ $dir=Join-Path $PSScriptRoot "dist\$tag"
 if (!(Test-Path "$dir\ROSPlus.img.xz")) {throw 'Build the compressed image first'}
 Copy-Item rsos.example.toml $dir
 [IO.File]::WriteAllText("$dir\COMMIT",$sha+[char]10,[Text.Encoding]::ASCII)
-& .\update-rsp.ps1 -Key $Key -Binary "$dir\rsp" -Version $version -OutFile "$dir\ROSPlus.rsp"
+& .\update-rsp.ps1 -IncludeManage -Key $Key -Binary "$dir\rsp" -Version $version -OutFile "$dir\ROSPlus.rsp"
 $names=@('ROSPlus.img.xz','ROSPlus.rsp','rsos.example.toml','COMMIT')
 $lines=foreach($f in $names){(Get-FileHash -LiteralPath "$dir\$f").Hash.ToLowerInvariant()+'  '+$f}
 [IO.File]::WriteAllText("$dir\SHA256SUMS",($lines -join [char]10)+[char]10,[Text.Encoding]::ASCII)
