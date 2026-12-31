@@ -26,6 +26,7 @@ enum Page {
 }
 /// A shortcut opens one command directly. A menu presents several actions.
 pub struct CommandWindow {
+    progress: crate::plugins::progress::Progress,
     ops: &'static [Operation],
     selected: usize,
     first: usize,
@@ -46,6 +47,7 @@ impl CommandWindow {
     fn new(ops: &'static [Operation]) -> Self {
         assert!(!ops.is_empty());
         Self {
+            progress: Default::default(),
             ops,
             selected: 0,
             first: 0,
@@ -162,7 +164,13 @@ impl UiApplication for CommandWindow {
         };
         let lines = match rx.try_recv() {
             Ok(v) => v,
-            Err(TryRecvError::Empty) => return Update::Idle,
+            Err(TryRecvError::Empty) => {
+                return if self.progress.tick() {
+                    Update::Redraw
+                } else {
+                    Update::Idle
+                }
+            }
             Err(_) => Err(tr("common.operation_interrupted").into()),
         };
         if self.active() == Operation::Download && lines.is_err() {
@@ -252,7 +260,10 @@ impl UiApplication for CommandWindow {
                 )
             }
             Page::Confirm => {}
-            Page::Running(_) => bar(f, row(r, 0), &format!(" {}…", op.label())),
+            Page::Running(_) => {
+                bar(f, row(r, 0), &format!(" {}…", op.label()));
+                self.progress.draw(f, row(r, 2));
+            }
             Page::Result(report) => {
                 let (title, hint) = if self.direct {
                     (format!(" ↻  {} [r]", op.label()), tr("common.refresh"))
