@@ -64,6 +64,23 @@ In Files, use Alt+Left/Right for history, Backspace for the parent, Ctrl+L for a
 
 </details>
 
+## Notification center
+
+Click the **✉** counter in the taskbar or press **F11**. If your terminal uses F11 for fullscreen, press **N** on the desktop. The panel keeps the latest 100 notifications per Linux account across SSH sessions. A filled dot means unread. Opening the panel or closing a banner leaves the unread count intact.
+
+| Action | Shortcut |
+| --- | --- |
+| Browse the history | ↑ / ↓, Page Up / Page Down, Home / End or mouse wheel |
+| Mark as read and open the source app | Enter or click the notification |
+| Toggle read status | R or the card's status button |
+| Mark all as read | A |
+| Dismiss a single item | Delete or × |
+| Clear history | C then Enter |
+| Toggle Do not disturb | D |
+| Close the panel | Esc |
+
+Do not disturb hides banners and keeps collecting messages. System alerts, recovery events, management operations, wallpaper downloads and new GitHub releases use the [shared notification plugin](CONTRIBUTING.md#send-a-notification). Webhook alerts still follow the Alerts settings. The private inbox lives in `$HOME/.rosplus-notifications.json`.
+
 ## Updates
 
 The desktop checks GitHub at startup and hourly. A notification appears on the right. The taskbar button stays available after the notification fades. Open **Updates**, read the release notes and download the signed **ROSPlus.rsp** package. Review and apply it, then reconnect and **confirm within five minutes**. The recovery timer restores the previous files if confirmation never arrives.
