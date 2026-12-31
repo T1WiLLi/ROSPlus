@@ -24,7 +24,11 @@ See the [user guide](README.md) for current capabilities. The following work is 
 
 ## Access and networking
 
-Give each person or agent a separate account and key. Keep agents out of sudo and the Docker group. Limit their capabilities to approved commands and projects. Test revocation and recovery with a second connection before restricting SSH to WireGuard. Automatically revert firewall changes that break the verification connection.
+Give each person or agent a separate account and key. Keep agents out of sudo and the Docker group. Limit their capabilities to approved commands and projects.
+
+### Application access
+
+Default new web apps to VPN-only access. Choose exposure per app and environment in the deployment manager. Enabling WireGuard or changing an app's exposure must leave existing LAN access to SSH and the ROSPlus desktop unchanged. App peers receive no server administration access by default.
 
 | Exposure | Intended request path |
 | --- | --- |
@@ -37,6 +41,17 @@ Manage WireGuard peers, UFW rules and private DNS together. Start WireGuard befo
 Use zone-scoped Cloudflare credentials. Support ACME DNS-01, renewal tests and wildcard certificates for private names. DNS does not authorize access. To move a public app behind the VPN, remove and verify the public route first, then remove its Cloudflare mapping and enable private ingress. Fail closed and report unfinished steps.
 
 Test from the Internet, LAN and VPN after reboot, including direct container ports and private hostnames sent to public ingress. Test both IP families when supported. Verify Docker forwarding behavior separately from UFW host rules.
+
+### Optional VPN-only server administration
+
+Keep **Require VPN for server administration** off by default. This setting covers SSH and the ROSPlus desktop independently of application exposure.
+
+1. Warn that enabling the setting will block new LAN logins. Require explicit confirmation and at least one enabled WireGuard profile linked to an administrator. Enforce these checks in the privileged helper for both UI and CLI.
+2. Require a fresh administrator SSH login through that profile to the Pi's VPN address. A saved profile or a recent handshake alone is insufficient.
+3. Arm a persistent five-minute rollback before applying temporary restrictions. Preserve the WireGuard endpoint and current session. Require a new administrator login and confirmation over the VPN after applying the rules. Restore the previous rules on timeout, failure or an unconfirmed reboot.
+4. While enabled, block changes that would remove the last working administrator profile or its account. Verify a replacement first or restore LAN administration before revocation.
+
+Test app-only peers, missing and inactive profiles, cancellation, stale sessions, failed verification, reboot recovery and replacement of the last administrator profile.
 
 ## Projects and deployment
 
