@@ -257,6 +257,9 @@ impl<M: Model> UiApplication for Manager<M> {
                 self.report = Some(Report::new(v))
             }
             Ok(Page::Done) => {
+                use crate::plugins::notifications::{Level, Notification};
+                let _ =
+                    Notification::new(M::TITLE, Level::Success, "notifications.completed").send();
                 self.reset();
                 self.run("list");
                 self.list.notice = tr("mgr.done").into()

@@ -243,5 +243,8 @@
   "files.empty_pins": " P pour épingler un fichier",
   "files.hint": "O Options  P Épingler",
   "wallpaper.default": "Fond d’écran ROSPlus par défaut",
+  "notifications.completed": "Opération terminée",
+  "notifications.alert": "Seuil atteint",
+  "notifications.resolved": "Retour à la normale",
   "wallpaper.custom": "Image personnalisée"
 }

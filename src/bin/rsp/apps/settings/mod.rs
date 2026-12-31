@@ -87,6 +87,9 @@ impl Settings {
                 p.banner = false;
                 p.hide_wallpaper = false;
                 if save(p).is_ok() {
+                    use crate::plugins::notifications::{Level, Notification};
+                    let _ = Notification::new("app.settings", Level::Success, "common.image_saved")
+                        .send();
                     tr("common.image_saved")
                 } else {
                     {
