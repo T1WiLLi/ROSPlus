@@ -1,6 +1,6 @@
 #!/bin/bash
 # Signed entry point installed under /etc/rosplus/config, never sourced from HOME.
-set -euo pipefail
+set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 077
 cd /

@@ -26,6 +26,9 @@ fn system(verb: &str) -> Command {
     c
 }
 fn allowed(a: &[&str]) -> bool {
+    if let ["rsp", "security", op, ..] = a {
+        return core::security::COMMANDS.contains(op);
+    }
     matches!(a,["rsp",args @ ..] if Operation::parse(args).is_some())
         || matches!(
             a,
@@ -104,6 +107,7 @@ fn dispatch() -> io::Result<bool> {
         return Err(op.command().exec());
     }
     match a.as_slice() {
+        ["security", args @ ..] => return Ok(core::security::cli(args)),
         [] if inside_desktop() => println!("{}", tr("cli.already")),
         ["update", arg @ ("--github" | "--download")] => {
             match releases::query(*arg == "--download") {
@@ -163,6 +167,7 @@ fn dispatch() -> io::Result<bool> {
             for (cmd, key) in [
                 ("status [--json]", "cli.status"),
                 ("watch", "app.alerts"),
+                ("security --help", "app.security"),
                 ("doctor", "cli.doctor"),
                 ("logs", "cli.logs"),
                 ("repair", "common.restart_failed_services"),

@@ -9,3 +9,4 @@ pub(crate) mod panel;
 pub mod preferences;
 pub mod program;
 pub mod report;
+pub mod security;
