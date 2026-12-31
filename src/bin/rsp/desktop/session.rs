@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::program::Request;
 use crate::plugins::popup::Popup;
 use std::{os::unix::process::CommandExt, process::Command};
 
@@ -19,6 +20,20 @@ pub fn run() -> io::Result<()> {
     Ok(())
 }
 impl Desk {
+    pub(super) fn handle_request(&mut self, request: Request, area: Rect) -> bool {
+        match request {
+            Request::ReloadDesktop if self.wins.len() == 1 => return true,
+            Request::ReloadDesktop => {
+                self.modal = Some((0, Popup::warning(tr("upgrade.close_others"))))
+            }
+            Request::Edit(path) => self.launch(0, || crate::plugins::editor(&path), area),
+            Request::Copy(text) => {
+                self.clip = text;
+                self.notice = tr("common.copied_alt_v").into();
+            }
+        }
+        false
+    }
     pub(super) fn present_popup(&mut self, index: usize) -> bool {
         let exclusive = self.wins[index].view.exclusive();
         let Some(popup) = self.wins[index].view.take_popup() else {
@@ -68,7 +83,9 @@ mod tests {
         assert!(d.present_popup(1));
         assert_eq!(d.modal.take().unwrap().0, 0);
         assert_eq!(d.wins.len(), 2);
+        assert!(!d.handle_request(Request::ReloadDesktop, a));
         d.wins.remove(0);
+        assert!(d.handle_request(Request::ReloadDesktop, a));
         assert!(d.present_popup(0));
         assert_eq!(d.modal.take().unwrap().0, d.wins[0].id);
     }

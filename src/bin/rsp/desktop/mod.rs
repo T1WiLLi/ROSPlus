@@ -304,28 +304,8 @@ fn desktop(resume: bool, failed: bool) -> io::Result<bool> {
         }
         if d.modal.is_none() && d.menu.is_none() {
             if let Some(request) = d.active().and_then(|i| d.wins[i].view.take_request()) {
-                use crate::core::program::Request;
-                match request {
-                    Request::ReloadDesktop => {
-                        if d.wins.len() == 1 {
-                            return Ok(true);
-                        }
-                        d.modal = Some((
-                            0,
-                            crate::plugins::popup::Popup::warning(tr("upgrade.close_others")),
-                        ));
-                    }
-                    Request::Edit(path) => {
-                        d.launch(
-                            0,
-                            || crate::plugins::editor(&path),
-                            areas(t.get_frame().area()).0,
-                        );
-                    }
-                    Request::Copy(text) => {
-                        d.clip = text;
-                        d.notice = tr("common.copied_alt_v").into();
-                    }
+                if d.handle_request(request, areas(t.get_frame().area()).0) {
+                    return Ok(true);
                 }
                 dirty = true;
             }
