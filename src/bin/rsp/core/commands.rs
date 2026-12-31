@@ -44,7 +44,10 @@ impl CommandWindow {
         app.activate();
         Box::new(app)
     }
-    fn new(ops: &'static [Operation]) -> Self {
+    pub(crate) fn at_menu(&self) -> bool {
+        matches!(self.page, Page::Menu)
+    }
+    pub(crate) fn new(ops: &'static [Operation]) -> Self {
         assert!(!ops.is_empty());
         Self {
             progress: Default::default(),
