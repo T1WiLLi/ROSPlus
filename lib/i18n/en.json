@@ -1,4 +1,5 @@
 {
+  "app.projects": "Projects",
   "security.section.vpn": "WireGuard   ·   Application profiles",
   "security.section.dns": "Private DNS   ·   VPN only",
   "security.section.ufw": "Firewall   ·   UFW rules",
