@@ -1,0 +1,157 @@
+//! Deployment boundary shared by the desktop and terminal.
+pub mod model;
+use model::*;
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+const ROOT: &str = "/var/lib/rosplus-apps";
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+fn check(ok: bool, message: &str) -> Result<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(message.to_string().into())
+    }
+}
+pub fn draft(id: &str) -> Result<PathBuf> {
+    target(id)?;
+    Ok(
+        PathBuf::from(std::env::var_os("HOME").ok_or("Missing HOME")?)
+            .join(".config/rosplus/projects")
+            .join(id)
+            .with_extension("toml"),
+    )
+}
+fn load(id: &str) -> Result<App> {
+    let file = fs::File::open(draft(id)?)?;
+    check(file.metadata()?.len() <= 65536, "Manifest too large")?;
+    let mut text = String::new();
+    file.take(65537).read_to_string(&mut text)?;
+    App::parse(id, &text)
+}
+fn create(id: &str, image: &str, port: &str) -> Result<String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = draft(id)?;
+    let app = App::parse(
+        id,
+        &format!(
+            "image = {}\nport = {}\nhostname = \"{}.home.arpa\"\naccess = \"vpn\"\n",
+            serde_json::to_string(image)?,
+            port.parse::<u16>()?,
+            id.split('/').rev().collect::<Vec<_>>().join(".")
+        ),
+    )?;
+    fs::create_dir_all(file.parent().unwrap())?;
+    let mut out = fs::OpenOptions::new()
+        .mode(0o600)
+        .create_new(true)
+        .write(true)
+        .open(&file)?;
+    out.write_all(toml::to_string_pretty(&app)?.as_bytes())?;
+    Ok(file.display().to_string())
+}
+pub fn local() -> Vec<String> {
+    fn names(p: &Path) -> Vec<String> {
+        fs::read_dir(p)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect()
+    }
+    let mut list = vec![];
+    if let Ok(file) = draft("a/b/c") {
+        let root = file.ancestors().nth(3).unwrap();
+        for p in names(root).into_iter().filter(|p| slug(p)) {
+            for e in names(&root.join(&p)).into_iter().filter(|e| slug(e)) {
+                for f in names(&root.join(&p).join(&e)) {
+                    if let Some(s) = f.strip_suffix(".toml").filter(|s| slug(s)) {
+                        list.push(format!("{p}/{e}/{s}"))
+                    }
+                }
+            }
+        }
+    }
+    list.sort();
+    list
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    op: String,
+    id: String,
+    manifest: Option<App>,
+    secret: Option<String>,
+}
+
+pub fn call(op: &str, id: &str, extra: &str) -> Result<String> {
+    if op == "init" {
+        let mut p = extra.split_whitespace();
+        let image = p.next().ok_or("Expected IMAGE PORT")?;
+        let port = p.next().ok_or("Expected IMAGE PORT")?;
+        check(p.next().is_none(), "Expected IMAGE PORT")?;
+        return create(id, image, port);
+    }
+    let manifest = if matches!(op, "plan" | "deploy") {
+        Some(load(id)?)
+    } else {
+        None
+    };
+    if let Some(app) = &manifest {
+        if op == "plan" {
+            return Ok(app.preview(id));
+        }
+    }
+    let request = Request {
+        op: op.into(),
+        id: id.into(),
+        manifest,
+        secret: (op == "secret").then(|| extra.into()),
+    };
+    let mut proc = crate::admin("manage")
+        .args(["projects", "system"])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut pipe = proc.stdin.take().unwrap();
+    let sent = serde_json::to_writer(&mut pipe, &request);
+    drop(pipe);
+    let out = proc.wait_with_output()?;
+    if !out.status.success() {
+        let msg = String::from_utf8_lossy(&out.stderr);
+        return Err(crate::core::metrics::safe(&msg).into());
+    }
+    sent?;
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(crate::core::metrics::safe)
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+pub fn cli(args: &[&str]) -> Result<()> {
+    let text=match args{
+ ["init",id,image,port]=>call("init",id,&format!("{image} {port}"))?,
+ ["edit",id]=>{check(Command::new("/usr/bin/nano").arg(draft(id)?).status()?.success(),"Editor failed")?;return Ok(())}
+ ["secret",key]=>{
+ target(key)?;
+ check(!io::IsTerminal::is_terminal(&io::stdin()),"Pipe the secret on stdin or use the masked desktop field")?;
+ let mut data=String::new();io::stdin().take(8193).read_to_string(&mut data)?;
+ call("secret",key,data.trim_end_matches(['\r','\n']))?
+ }
+ [op @ ("plan"|"deploy"|"rollback"|"stop"|"start"|"restart"|"logs"|"stats"|"history"|"info"),id]=>{target(id)?;call(op,id,"")?}
+ [op @ ("list"|"status"|"setup"|"sleep"|"wake"|"ca")]=>call(op,"","")?,
+ ["remove",id,"--confirm"]=>{target(id)?;call("remove",id,"")?}
+ []|["help"|"--help"]=>String::from("rsp app setup | status | sleep | wake | ca | list\nrsp app init PROJECT/ENV/APP IMAGE PORT\nrsp app edit|plan|deploy|info|logs|stats|history|stop|start|restart|rollback PROJECT/ENV/APP\nrsp app remove PROJECT/ENV/APP --confirm\nrsp app secret PROJECT/ENV/KEY < FILE"),
+ _=>return Err("rsp app --help".into()),
+ };
+    println!("{text}");
+    Ok(())
+}
+#[cfg(test)]
+mod tests;
