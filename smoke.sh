@@ -4,6 +4,7 @@
 set -euo pipefail
 work=$(mktemp -d "$PWD/test.XXXXXX")
 cp -a rootfs "$work/root"
+cp tests/network.sh "$work/root/network-test"
 ssh-keygen -q -t ed25519 -N '' -f "$work/root/testkey"
 cd "$work/root"
 sed -e 's/YOUR_WIFI_NAME/IEEE/' -e 's/YOUR_WIFI_PASSWORD/password/' \
@@ -83,6 +84,7 @@ test -d /home/.rosplus-archive/alice-1001
 deny id alice
 deny id rsp-sensor
 "${client[@]}" 'rsp status --json' | grep -q '"ram_available"'
+bash -ex /network-test
 touch /var/lib/rsos/done
 rm /boot/firmware/rsos.toml
 /usr/local/sbin/rsos-firstboot
@@ -90,7 +92,7 @@ echo RSOS_BOOT_OK >/dev/console
 EOF
 find . -path './usr/share/doc' -prune -o -path './var/cache/apt' -prune -o -path './var/lib/apt/lists' -prune -o -print0 | cpio --null -o -H newc >../test.cpio
 cd ../..
-timeout 260 qemu-system-aarch64 -M virt -cpu cortex-a72 -m 1024 -smp 4 -nographic -no-reboot \
+timeout 600 qemu-system-aarch64 -M virt -cpu cortex-a72 -m 1024 -smp 4 -nographic -no-reboot \
   -kernel boot/kernel8.img -initrd "$work/test.cpio" \
   -append 'console=ttyAMA0 rootfstype=ramfs rdinit=/init systemd.show_status=yes random.trust_cpu=on' >smoke.log 2>&1 || true
 grep -q '^RSOS_BOOT_OK' smoke.log || { tail -60 smoke.log; exit 1; }
