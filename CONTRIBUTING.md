@@ -68,6 +68,18 @@ pub fn launch() -> crate::plugins::Launch {
 - Keep English and French JSON keys in sync under `lib/i18n/`. Call `crate::core::preferences::tr("my.key")` for UI text. Add another JSON file with `language.name` and rebuild to register a language. Missing strings fall back to French.
 - Share fixed `Operation` verbs through `CliApplication`. Preserve SSH restrictions. Validate arguments again in the appropriate privileged helper. A desktop-only update leaves the existing login binary and helpers in place.
 
+## Send a notification
+
+Use the app title key from your manifest and a message key present in both dictionaries. The desktop translates the keys when displaying the history. A click focuses the matching app. Keep optional details short and free of credentials, raw errors, paths and webhook URLs.
+
+```rust
+use crate::plugins::notifications::{Level, Notification};
+
+Notification::new("app.settings", Level::Success, "common.image_saved").send()?;
+```
+
+The same API works in background workers running as the user. Choose Info, Success, Warning or Error. Use `.detail("v1.2.3")` for a public value. Emit once per state transition. History is limited to 100 entries per Linux account. Use a confirmation dialog for actions that need a decision.
+
 ## Verify a release
 
 Download all six assets into one directory. Use the signer file from a trusted checkout and adjust its path if necessary. Both commands must succeed.

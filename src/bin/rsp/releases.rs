@@ -126,6 +126,10 @@ pub fn query(download: bool) -> Result<Vec<String>, String> {
             safe(&String::from_utf8_lossy(&out.stderr))
         ));
     }
+    use crate::plugins::notifications::{Level, Notification};
+    let _ = Notification::new("app.updates", Level::Success, "release.ready")
+        .detail(&r.tag_name)
+        .send();
     Ok(vec![format!(
         "ROSPlus {} · {}",
         r.tag_name,

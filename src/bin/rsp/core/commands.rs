@@ -165,6 +165,10 @@ impl UiApplication for CommandWindow {
             Err(TryRecvError::Empty) => return Update::Idle,
             Err(_) => Err(tr("common.operation_interrupted").into()),
         };
+        if self.active() == Operation::Download && lines.is_err() {
+            use crate::plugins::notifications::{Level, Notification};
+            let _ = Notification::new("app.updates", Level::Error, "release.error").send();
+        }
         let lines = lines.unwrap_or_else(|detail| {
             self.popup = Some(Popup::error(format!(
                 "{} · {}",

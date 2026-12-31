@@ -188,9 +188,23 @@ pub fn watch() -> io::Result<()> {
             } else {
                 values[i] >= c.limits[i]
             };
-            rule.update(high, [4, 4, 2, 2, 1, 1][i], |state| {
+            let threshold = [4, 4, 2, 2, 1, 1][i];
+            let was_active = rule.hits >= threshold;
+            rule.update(high, threshold, |state| {
                 send(&c.url, NAMES[i], state, values[i])
             });
+            let active = rule.hits >= threshold;
+            if active != was_active {
+                use crate::plugins::notifications::{Level, Notification};
+                let (level, key) = if active {
+                    (Level::Warning, "notifications.alert")
+                } else {
+                    (Level::Success, "notifications.resolved")
+                };
+                let _ = Notification::new("app.alerts", level, key)
+                    .detail(&format!("{} · {}", NAMES[i], values[i]))
+                    .send();
+            }
         }
         before = c;
     }
