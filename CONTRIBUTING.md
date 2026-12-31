@@ -68,6 +68,10 @@ pub fn launch() -> crate::plugins::Launch {
 - Keep English and French JSON keys in sync under `lib/i18n/`. Call `crate::core::preferences::tr("my.key")` for UI text. Add another JSON file with `language.name` and rebuild to register a language. Missing strings fall back to French.
 - Share fixed `Operation` verbs through `CliApplication`. Preserve SSH restrictions. Validate arguments again in the appropriate privileged helper. A desktop-only update leaves the existing login binary and helpers in place.
 
+## Show progress
+
+Store a `crate::plugins::progress::Progress` in the view. Use `Progress::default()` for work with an unknown duration. While a worker runs, return true from `pending` and request a redraw when `tick()` returns true. Feed measured byte counts to `set(received, total)` and redraw on changes. Use `draw(frame, area)` to render one row. Reset to the default when starting another phase. Keep I/O in the worker.
+
 ## Send a notification
 
 Use the app title key from your manifest and a message key present in both dictionaries. The desktop translates the keys when displaying the history. A click focuses the matching app. Keep optional details short and free of credentials, raw errors, paths and webhook URLs.

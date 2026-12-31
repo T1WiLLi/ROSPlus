@@ -1,5 +1,6 @@
 pub mod notifications;
 pub mod popup;
+pub mod progress;
 // Compile-time registry. All windows use the same lifecycle and input routing.
 use crate::core::program::UiApplication;
 use ratatui::style::Color;
