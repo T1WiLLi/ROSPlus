@@ -121,11 +121,24 @@ impl ListState {
             *row = std::mem::take(row).bg(BAR).bold();
         }
         f.render_widget(Paragraph::new(title).bg(BAR).fg(accent).bold(), head);
-        f.render_widget(Paragraph::new(subtitle).fg(MUTED), hint);
+        f.render_widget(Paragraph::new(subtitle).fg(MUTED).bg(super::ui::CARD), hint);
         if lines.is_empty() {
             lines.push(Line::from(tr("common.no_items")).fg(MUTED))
         }
-        f.render_widget(Paragraph::new(lines), body);
+        for (i, line) in lines.into_iter().enumerate() {
+            let rect = super::ui::row(body, i as u16);
+            let selected = self.idx == self.top + i;
+            let bg = if super::ui::hot(rect, "") {
+                super::ui::HOVER
+            } else if selected {
+                BAR
+            } else if i % 2 == 0 {
+                super::ui::SURFACE
+            } else {
+                BG
+            };
+            f.render_widget(Paragraph::new(line.bg(bg)), rect);
+        }
         let footer = if self.notice.is_empty() {
             format!(
                 " ▲   {}–{} / {}   ▼",

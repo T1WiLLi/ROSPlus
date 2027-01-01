@@ -1,3 +1,4 @@
+use crate::core::ui;
 use crate::core::{
     list::{size, ListState},
     metrics::Status,
@@ -7,11 +8,13 @@ use crate::core::{
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::{
     prelude::*,
-    widgets::{Block, Paragraph, Sparkline},
+    widgets::{Block, Paragraph},
 };
 #[derive(Default)]
 pub struct Network {
     list: ListState,
+    tabs: ui::Controls<bool>,
+    details: bool,
     last: Option<u64>,
     interface: String,
     rx: Vec<u64>,
@@ -27,11 +30,24 @@ impl UiApplication for Network {
         (62, 13)
     }
     fn key(&mut self, k: KeyEvent, _: &Status) {
-        self.list.navigate(k.code)
+        if matches!(
+            k.code,
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Right | KeyCode::Left
+        ) {
+            self.details = !self.details
+        } else {
+            self.list.navigate(k.code)
+        }
     }
     fn mouse(&mut self, e: MouseEvent, r: Rect, _: &Status) {
-        if r.width < 46 || r.height < 10 {
-            if let Some(k) = self.list.click(e, r, KeyCode::Null, KeyCode::Null) {
+        if let Some(details) = self.tabs.click(e) {
+            self.details = details;
+            return;
+        }
+        if r.width < 46 || r.height < 10 || self.details {
+            let skip = u16::from(r.width >= 46 && r.height >= 10);
+            let table = Rect::new(r.x, r.y + skip, r.width, r.height - skip);
+            if let Some(k) = self.list.click(e, table, KeyCode::Null, KeyCode::Null) {
                 self.list.navigate(k)
             }
         }
@@ -58,7 +74,22 @@ impl UiApplication for Network {
             .map(|db| format!("{db} dBm"))
             .unwrap_or_else(|| "—".into());
         let title = format!(" ◉  {}  ·  {}", s.interface, s.hostname);
-        if r.width < 46 || r.height < 10 {
+        self.tabs.clear();
+        let wide = r.width >= 46 && r.height >= 10;
+        if wide {
+            self.tabs.tabs(
+                f,
+                ui::row(r, 0),
+                &[(false, tr("ui.traffic")), (true, tr("ui.details"))],
+                self.details as usize,
+            )
+        }
+        if !wide || self.details {
+            let r = if wide {
+                Rect::new(r.x, r.y + 1, r.width, r.height - 1)
+            } else {
+                r
+            };
             let mut lines = vec![];
             for (k, v) in [
                 ("IPv4", link.address.clone()),
@@ -76,30 +107,25 @@ impl UiApplication for Network {
                 .draw(f, r, title, tr("common.active_interface").into(), lines);
             return;
         }
-        let [header, addr, body, foot] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(2),
-            Constraint::Min(5),
-            Constraint::Length(1),
-        ])
-        .areas(r);
-        f.render_widget(
-            Paragraph::new(format!("{title}   ·   {}", link.state))
-                .fg(accent())
-                .bg(BAR)
-                .bold(),
-            header,
+        let [_, addr, body, foot] = ui::column(
+            r,
+            [
+                Constraint::Length(1),
+                Constraint::Length(2),
+                Constraint::Min(5),
+                Constraint::Length(1),
+            ],
+            0,
         );
         f.render_widget(
-            Paragraph::new(format!(" IPv4    {}\n MAC     {}", link.address, link.mac)).fg(TEXT),
+            Paragraph::new(format!(
+                "{title}   ·   {}\n IPv4   {}     {}",
+                link.state, link.address, link.mac
+            ))
+            .fg(TEXT),
             addr,
         );
-        let [left, _, right] = Layout::horizontal([
-            Constraint::Fill(1),
-            Constraint::Length(1),
-            Constraint::Fill(1),
-        ])
-        .areas(body);
+        let [left, right] = ui::flex(body, [Constraint::Fill(1); 2], 1);
         let peak = self
             .rx
             .iter()
@@ -128,16 +154,7 @@ impl UiApplication for Network {
                 .bold(),
                 top,
             );
-            let mut data = vec![0; graph.width as usize];
-            let count = values.len().min(data.len());
-            data[graph.width as usize - count..].copy_from_slice(&values[values.len() - count..]);
-            f.render_widget(
-                Sparkline::default()
-                    .data(&data)
-                    .max(peak)
-                    .style(Style::default().fg(color)),
-                graph,
-            );
+            ui::chart(f, graph, values, peak, color);
             f.render_widget(
                 Paragraph::new(format!(" Total  {}", size(total))).fg(TEXT),
                 bottom,

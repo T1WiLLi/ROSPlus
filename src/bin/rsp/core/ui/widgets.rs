@@ -86,12 +86,24 @@ impl ContextMenu {
                 self.hits.at(e).map_or(Choice::Dismiss, Choice::Pick)
             }
             MouseEventKind::Down(_) => Choice::Dismiss,
+            MouseEventKind::Moved => {
+                if let Some(i) = self.hits.at(e) {
+                    self.selected = i
+                }
+                Choice::Wait
+            }
             MouseEventKind::ScrollUp => self.key(KeyCode::Up),
             MouseEventKind::ScrollDown => self.key(KeyCode::Down),
             _ => Choice::Wait,
         }
     }
     pub fn draw(&mut self, f: &mut Frame, bounds: Rect, labels: &[&str]) {
+        self.popup(f, bounds, "", labels)
+    }
+    pub fn anchor(&mut self, r: Rect) {
+        self.anchor = r
+    }
+    pub fn popup(&mut self, f: &mut Frame, bounds: Rect, title: &str, labels: &[&str]) {
         self.hits.clear();
         if bounds.width < 3 || bounds.height < 3 || labels.is_empty() {
             return;
@@ -118,6 +130,7 @@ impl ContextMenu {
         f.render_widget(ratatui::widgets::Clear, area);
         f.render_widget(
             Block::bordered()
+                .title(title)
                 .border_type(ratatui::widgets::BorderType::Rounded)
                 .border_style(Style::new().fg(accent()))
                 .bg(SURFACE),
@@ -137,6 +150,37 @@ impl ContextMenu {
                 selected,
                 label,
             )
+        }
+    }
+}
+impl<T: Copy + PartialEq> Controls<T> {
+    /// One source of geometry for column labels, sort state and pointer input.
+    pub fn sort_header(
+        &mut self,
+        f: &mut Frame,
+        area: Rect,
+        columns: &[(T, Rect, &str, bool)],
+        selected: T,
+    ) {
+        for &(id, r, label, desc) in columns {
+            let r = r.intersection(area);
+            self.register(r, id);
+            let active = selected == id;
+            let arrow = if !active {
+                " "
+            } else if desc {
+                "↓"
+            } else {
+                "↑"
+            };
+            let hover = hot(r, tr("ui.sort"));
+            f.render_widget(
+                Paragraph::new(format!(" {label} {arrow}"))
+                    .bg(if hover { HOVER } else { CARD })
+                    .fg(if active { accent() } else { TEXT })
+                    .bold(),
+                r,
+            );
         }
     }
 }

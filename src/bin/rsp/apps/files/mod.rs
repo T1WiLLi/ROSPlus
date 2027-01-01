@@ -39,6 +39,7 @@ enum Mode {
     Menu,
 }
 struct Files {
+    headers: crate::core::ui::Controls<bool>,
     job: Option<jobs::Job>,
     progress: crate::plugins::progress::Progress,
     path: PathBuf,
@@ -96,6 +97,7 @@ fn explorer() -> Files {
         options: prefs.files,
         pins: prefs.pins,
         menu: None,
+        headers: Default::default(),
         last: None,
         popup: None,
         request: None,
@@ -289,6 +291,9 @@ impl UiApplication for Files {
     fn draw(&mut self, f: &mut Frame, r: Rect, _: &Status) {
         self.render(f, r);
         if self.pending() && r.height >= 2 {
+            if self.shown.is_empty() && r.height > 5 {
+                crate::core::ui::skeleton(f, Rect::new(r.x, r.y + 3, r.width, r.height - 5))
+            }
             f.render_widget(
                 ratatui::widgets::Paragraph::new(format!(
                     " ◷  {}   ·   {}",

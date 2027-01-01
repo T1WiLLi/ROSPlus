@@ -1,11 +1,32 @@
+mod draw;
+#[cfg(test)]
+mod tests;
 use crate::core::background::MAX_QUALITY;
+use crate::core::ui::{self, Choice, ContextMenu, Controls};
 use crate::core::{list::ListState, metrics::Status, preferences::*, program::*};
 use crate::plugins::popup::Popup;
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::prelude::*;
 use ratatui::widgets::Paragraph;
+#[derive(Clone, Copy)]
+enum Hit {
+    Category(usize),
+    Value(usize, bool),
+    Key(KeyCode),
+}
+const GROUPS: [&[usize]; 5] = [
+    &[0, 5, 11, 21, 12],
+    &[3, 10, 16, 1, 2],
+    &[4, 15, 14, 13],
+    &[6, 7, 8, 9],
+    &[17, 18, 19, 20],
+];
 #[derive(Default)]
 pub struct Settings {
+    group: usize,
+    hits: Controls<Hit>,
+    dropdown: Option<ContextMenu>,
+    anchor: Rect,
     popup: Option<Popup>,
     list: ListState,
     query: String,
@@ -15,7 +36,7 @@ pub struct Settings {
 impl Settings {
     fn change(&mut self, next: bool) {
         let mut p = preferences();
-        match self.list.idx {
+        match self.id() {
             0 => p.theme = (p.theme + if next { 1 } else { THEMES.len() - 1 }) % THEMES.len(),
             1 => cycle_language(&mut p, next),
             3 => p.bar = (p.bar + if next { 1 } else { 3 }) % 4,
@@ -48,6 +69,7 @@ impl Settings {
             17 => p.files.start_pinned = !p.files.start_pinned,
             18 => p.files.hidden = !p.files.hidden,
             19 => p.files.sort_size = !p.files.sort_size,
+            21 => p.reduce_motion = !p.reduce_motion,
             20 => p.files.hide_sidebar = !p.files.hide_sidebar,
             2 => {
                 p.offset = match (p.offset, next) {
@@ -61,6 +83,9 @@ impl Settings {
             }
             _ => return,
         }
+        self.store(p)
+    }
+    fn store(&mut self, p: Preferences) {
         let saved = save(p);
         self.list.notice = if saved.is_ok() {
             tr("common.saved")
@@ -140,8 +165,15 @@ impl Settings {
             return;
         }
 
+        if let Some(menu) = &mut self.dropdown {
+            let result = menu.key(k);
+            self.pick(result);
+            return;
+        }
         match k {
-            Left | Right | Enter => self.change(k != Left),
+            Tab | BackTab => self.category((self.group + if k == Tab { 1 } else { 4 }) % 5),
+            Enter | Char(' ') => self.activate(),
+            Left | Right => self.change(k != Left),
             _ => {
                 if self.job.is_none() {
                     self.list.notice.clear();
@@ -161,23 +193,39 @@ impl UiApplication for Settings {
         self.popup.take()
     }
     fn dimensions(&self) -> (u16, u16) {
-        (51, 26)
+        (78, 19)
     }
     fn key(&mut self, k: KeyEvent, _: &Status) {
         self.input(k.code)
     }
-    fn mouse(&mut self, e: MouseEvent, r: Rect, _: &Status) {
-        use KeyCode::*;
-        if self.editing {
+    fn mouse(&mut self, e: MouseEvent, _: Rect, _: &Status) {
+        use crossterm::event::MouseEventKind::*;
+        if let Some(menu) = &mut self.dropdown {
+            let result = menu.mouse(e);
+            self.pick(result);
             return;
         }
-        let select = if e.column == r.x + 13 { Left } else { Enter };
-        if let Some(k) = self.list.click(e, r, Null, select) {
-            self.input(k)
+        match e.kind {
+            ScrollDown => return self.input(KeyCode::Down),
+            ScrollUp => return self.input(KeyCode::Up),
+            _ => {}
+        }
+        match self.hits.click(e) {
+            Some(Hit::Category(i)) if !self.editing => self.category(i),
+            Some(Hit::Value(i, dec)) if !self.editing => {
+                self.list.idx = i;
+                if dec {
+                    self.change(false)
+                } else {
+                    self.activate()
+                }
+            }
+            Some(Hit::Key(k)) => self.input(k),
+            _ => {}
         }
     }
     fn editing(&self) -> bool {
-        self.editing
+        self.editing || self.dropdown.is_some()
     }
     fn paste(&mut self, v: &str) {
         if self.editing {
@@ -190,160 +238,7 @@ impl UiApplication for Settings {
     }
 
     fn draw(&mut self, f: &mut Frame, r: Rect, _: &Status) {
-        let mut lines: Vec<Line> = vec![];
-        let title: String;
-        let subtitle: String;
-        if r.width < 10 || r.height < 4 {
-            return;
-        }
-        let accent = accent();
-        if self.editing {
-            let head = Rect::new(r.x, r.y, r.width, 1);
-            let body = Rect::new(r.x, r.y + 2, r.width, r.height - 3);
-            let foot = Rect::new(r.x, r.bottom() - 1, r.width, 1);
-            f.render_widget(
-                Paragraph::new(" URL HTTPS · PNG / JPEG / WebP · 8 MiB")
-                    .bg(BAR)
-                    .fg(accent),
-                head,
-            );
-            let tail: String = self
-                .query
-                .chars()
-                .rev()
-                .take((r.width - 3) as usize)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            f.render_widget(Paragraph::new(format!(" {tail}▏")).fg(TEXT), body);
-            f.render_widget(
-                Paragraph::new(tr("common.enter_apply_esc_cancel")).bg(BAR),
-                foot,
-            );
-            return;
-        }
-
-        title = tr("common.preferences").into();
-        subtitle = tr("common.change").into();
-        let p = preferences();
-        for (name, value) in [
-            (
-                "Accent",
-                [
-                    tr("common.lavender"),
-                    tr("common.mint"),
-                    tr("common.pink"),
-                    "Cyan",
-                ][p.theme]
-                    .to_owned(),
-            ),
-            (tr("common.language"), tr("language.name").into()),
-            (
-                tr("common.time_zone"),
-                p.offset
-                    .map(|v| format!("UTC{v:+}"))
-                    .unwrap_or_else(|| tr("common.system").into()),
-            ),
-            (
-                tr("common.taskbar"),
-                [
-                    tr("common.bottom"),
-                    tr("common.top"),
-                    tr("common.left"),
-                    tr("common.right"),
-                ][p.bar as usize]
-                    .into(),
-            ),
-            (tr("common.wallpaper"), toggle(wallpaper())),
-            (
-                tr("common.border"),
-                if colored_border() {
-                    tr("common.theme")
-                } else {
-                    tr("common.white")
-                }
-                .into(),
-            ),
-            ("Widgets", toggle(widgets())),
-            ("RAM", if p.ram_percent { "%" } else { "Mo" }.into()),
-            (
-                tr("common.storage"),
-                if p.disk_percent { "%" } else { "Go" }.into(),
-            ),
-            (
-                tr("common.disk"),
-                if p.disk_used {
-                    tr("common.used")
-                } else {
-                    tr("common.free")
-                }
-                .into(),
-            ),
-            (tr("common.snap_alt"), toggle(snap())),
-            (
-                tr("common.icons"),
-                if compact() {
-                    tr("common.compact")
-                } else {
-                    tr("common.large")
-                }
-                .into(),
-            ),
-            (tr("common.hints"), toggle(hints())),
-            ("URL image", tr("common.paste_https_link").into()),
-            (
-                tr("common.quality"),
-                format!(
-                    "{} / {MAX_QUALITY}  ·  {}",
-                    quality(),
-                    match quality() {
-                        8..=10 if !graphics() => tr("common.quality_fallback"),
-                        8 => "854×480 · SIXEL",
-                        9 => "1024×576 · SIXEL",
-                        10 => "1280×720 · SIXEL",
-                        _ => tr("common.quality_range"),
-                    }
-                ),
-            ),
-            (
-                tr("common.source"),
-                match source() {
-                    Wallpaper::Custom => tr("wallpaper.custom"),
-                    Wallpaper::Banner => tr("wallpaper.default"),
-                    Wallpaper::Mountains => tr("common.mountains"),
-                }
-                .into(),
-            ),
-            (tr("common.layout"), tr("common.reset").into()),
-            (
-                tr("app.files"),
-                if p.files.start_pinned {
-                    tr("files.pinned")
-                } else {
-                    tr("files.home")
-                }
-                .into(),
-            ),
-            (tr("files.dotfiles"), toggle(p.files.hidden)),
-            (
-                tr("files.sort"),
-                if p.files.sort_size {
-                    tr("files.size")
-                } else {
-                    tr("files.name")
-                }
-                .into(),
-            ),
-            (tr("files.sidebar"), toggle(!p.files.hide_sidebar)),
-        ] {
-            lines.push(Line::from(vec![
-                format!(" {name:<12}").into(),
-                format!("‹ {value} ›").fg(accent),
-            ]))
-        }
-
-        self.list.draw(f, r, title, subtitle, lines);
+        self.render(f, r)
     }
     fn poll(&mut self) -> Update {
         if self.poll_image() {

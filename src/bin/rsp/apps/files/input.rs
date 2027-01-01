@@ -106,24 +106,8 @@ impl Files {
         let (x, y) = (e.column, e.row);
         let left = e.kind == Press(MouseButton::Left);
         let right = e.kind == Press(MouseButton::Right);
-        if let Some(menu) = &mut self.menu {
-            match e.kind {
-                ScrollUp => self.menu_key(Up),
-                ScrollDown => self.menu_key(Down),
-                _ if left => {
-                    if let Some(action) = menu.hover(r, x, y) {
-                        self.act(action)
-                    } else {
-                        self.dismiss()
-                    }
-                }
-                _ if right => self.dismiss(),
-                _ if e.kind == crossterm::event::MouseEventKind::Moved => {
-                    menu.hover(r, x, y);
-                }
-                _ => {}
-            }
-            return;
+        if self.menu.is_some() {
+            return self.menu_mouse(e);
         }
         if let Some((_, report)) = &mut self.report {
             match e.kind {
@@ -199,7 +183,12 @@ impl Files {
                     self.mode = Mode::Filter
                 }
             } else if y == main.y + 1 {
-                if self.options.sort_size != (x >= main.right().saturating_sub(11)) {
+                if self.options.sort_size
+                    != self
+                        .headers
+                        .click(e)
+                        .unwrap_or(x >= main.right().saturating_sub(11))
+                {
                     self.act(Action::Sort)
                 }
             } else if let Some(key) = self.list.click(e, main, Null, Null) {

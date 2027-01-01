@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::ui;
 use ratatui::widgets::{Block, Borders, Paragraph};
 impl Files {
     pub(super) fn panels(&self, r: Rect) -> (Rect, Rect) {
@@ -18,6 +19,7 @@ fn line(f: &mut Frame, r: Rect, s: &str, fg: Color, bg: Color) {
 }
 impl Files {
     pub(super) fn render(&mut self, f: &mut Frame, r: Rect) {
+        self.headers.clear();
         if r.width < 12 || r.height < 4 {
             return;
         }
@@ -41,16 +43,27 @@ impl Files {
         .take(start / 3)
         .enumerate()
         {
-            line(
-                f,
-                Rect::new(r.x + i as u16 * 3, r.y, 3, 1),
-                symbol,
-                if enabled { accent() } else { MUTED },
-                BAR,
+            let area = Rect::new(r.x + i as u16 * 3, r.y, 3, 1);
+            ui::button(f, area, symbol, i == 4 && self.pinned(), enabled);
+            ui::hot(
+                area,
+                tr([
+                    "ui.previous",
+                    "ui.next",
+                    "ui.parent",
+                    "files.refresh",
+                    "files.pinned",
+                ][i]),
             );
         }
         let start = start as u16;
-        line(f, Rect::new(r.right() - 3, r.y, 3, 1), " ≡ ", accent(), BAR);
+        ui::button(
+            f,
+            Rect::new(r.right() - 3, r.y, 3, 1),
+            "≡",
+            self.menu.is_some(),
+            true,
+        );
         let edit = self.mode == Mode::Address;
         let path = if edit {
             format!("{}▏", self.address)
@@ -59,20 +72,12 @@ impl Files {
         } else {
             safe(&self.path.to_string_lossy())
         };
-        let tail: String = path
-            .chars()
-            .rev()
-            .take(r.width.saturating_sub(start + 3) as usize)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect();
-        line(
+        ui::text_input(
             f,
             Rect::new(r.x + start, r.y, r.width.saturating_sub(start + 3), 1),
-            &tail,
-            if edit { accent() } else { TEXT },
-            BG,
+            path.trim_end_matches('▏'),
+            "/",
+            edit,
         );
         if side.width > 0 {
             f.render_widget(
@@ -90,12 +95,12 @@ impl Files {
             {
                 let selected = *path == self.path;
                 let label = format!(" {} {}", ["⌂", "★", "/", "⚙", "≡", "◷", "▰"][i], tr(label));
-                line(
+                ui::sidebar(
                     f,
                     Rect::new(side.x, side.y + 1 + i as u16, side.width - 1, 1),
+                    Line::from(label.clone()).fg(if selected { accent() } else { TEXT }),
+                    selected,
                     &label,
-                    if selected { accent() } else { TEXT },
-                    if selected { BAR } else { BG },
                 )
             }
         }
@@ -176,6 +181,27 @@ impl Files {
             self.list.notice = format!("▲ {current}/{} ▼  {hint}", self.shown.len());
         }
         self.list.draw_rows(f, main, title, heading, lines);
+        if main.width >= 25 {
+            let head = ui::row(main, 1);
+            let [a, _, b] = ui::flex(
+                head,
+                [
+                    Constraint::Fill(1),
+                    Constraint::Length(if dates { 13 } else { 0 }),
+                    Constraint::Length(11),
+                ],
+                0,
+            );
+            self.headers.sort_header(
+                f,
+                head,
+                &[
+                    (false, a, tr("files.name"), false),
+                    (true, b, tr("files.size"), true),
+                ],
+                self.options.sort_size,
+            );
+        }
         if self.shown.is_empty() && pinned && self.query.is_empty() {
             let row = Rect::new(main.x, main.y + 2, main.width, 1);
             f.render_widget(ratatui::widgets::Clear, row);
