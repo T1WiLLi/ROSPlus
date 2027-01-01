@@ -11,7 +11,7 @@ impl Report {
         } else {
             lines
         });
-        if std::env::var_os("RSP_REDUCE_MOTION").is_none() {
+        if crate::core::preferences::motion() && std::env::var_os("RSP_REDUCE_MOTION").is_none() {
             report.opening = Some(Instant::now());
         }
         report
