@@ -50,6 +50,7 @@ Description=ROSPlus application ingress
 After=docker.service rsp-vpn.service
 [Service]
 User=rsp-ingress
+Environment=HOME=$cfg XDG_CONFIG_HOME=$cfg
 ExecStart=/usr/local/bin/rsp-traefik --global.checknewversion=false --global.sendanonymoususage=false --providers.file.filename=$cfg/routes.yml --providers.file.watch=false ${args[*]}
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
