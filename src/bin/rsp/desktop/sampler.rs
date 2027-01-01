@@ -7,11 +7,10 @@ pub(super) struct Sampler {
     pub pending: bool,
 }
 impl Sampler {
-    pub fn new() -> Self {
+    pub fn new(mut meter: Meter) -> Self {
         let (trigger, requests) = mpsc::sync_channel(1);
         let (tx, result) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
-            let mut meter = Meter::default();
             while requests.recv().is_ok() {
                 if tx.send(meter.sample()).is_err() {
                     break;

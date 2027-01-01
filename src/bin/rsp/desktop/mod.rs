@@ -265,8 +265,9 @@ fn desktop(resume: bool, failed: bool) -> io::Result<bool> {
             ));
         }
     }
-    let mut meter = sampler::Sampler::new();
-    let mut s = Meter::default().sample();
+    let mut initial = Meter::default();
+    let mut s = initial.sample();
+    let mut meter = sampler::Sampler::new(initial);
     d.history.push(s.cpu as u64);
     let mut next = Instant::now() + Duration::from_secs(2);
     let mut dirty = true;
