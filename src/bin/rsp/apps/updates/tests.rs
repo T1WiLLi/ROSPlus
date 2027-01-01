@@ -37,6 +37,7 @@ fn cancel_and_advanced_actions_do_not_accidentally_install() {
 fn real_progress_and_single_reload_request() {
     let (mut app, tx) = make();
     app.installing = true;
+    assert!(!app.exclusive());
     tx.send(Event::Phase("upgrade.downloading")).unwrap();
     tx.send(Event::Bytes(7, 10)).unwrap();
     app.poll();

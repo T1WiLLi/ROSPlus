@@ -47,7 +47,19 @@ impl<M: Model> Manager<M> {
             }
             return;
         }
+        self.list.notice.clear();
         match k {
+            Char('r') => {
+                self.reset();
+                self.run("list")
+            }
+            Tab | BackTab if self.target.is_some() => self.reset(),
+            Tab if self
+                .selected_card()
+                .is_some_and(|c| M::direct(&c.id).is_none()) =>
+            {
+                self.input(Right)
+            }
             Esc | Backspace | Left => {
                 if self.target.is_some() {
                     self.reset();
@@ -60,7 +72,7 @@ impl<M: Model> Manager<M> {
                 }
             }
             Char('/') if self.target.is_none() => self.filter = true,
-            Char('r') if self.target.is_none() => self.run("list"),
+
             Char('+') if self.target.is_none() => {
                 if let Some(a) = M::extra() {
                     self.choose(a)
@@ -68,11 +80,11 @@ impl<M: Model> Manager<M> {
             }
             Enter | Right => {
                 if let Some(id) = &self.target {
-                    if let Some(a) = M::actions(id).get(self.list.idx) {
+                    if let Some(a) = self.actions(id).get(self.list.idx) {
                         self.choose(a.clone())
                     }
                 } else if let Some(&i) = self.shown.get(self.list.idx) {
-                    let id = self.rows[i].0.clone();
+                    let id = self.rows[i].id.clone();
                     self.previous = self.list.idx;
                     self.target = Some(id.clone());
                     self.list = ListState::default();

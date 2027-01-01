@@ -7,10 +7,14 @@ use crossterm::event::{
 };
 use ratatui::prelude::*;
 use std::sync::mpsc::{self, Receiver};
+mod card;
+pub use card::Card;
+use card::Hit;
 pub type ResultPage = Result<Page, String>;
 pub enum Page {
     Edit(std::path::PathBuf),
     Rows(Vec<Item>),
+    Cards(Vec<Card>),
     Report(Vec<String>),
     Done,
 }
@@ -33,6 +37,9 @@ pub trait Model: Send + 'static {
     fn secret(_verb: &str) -> bool {
         false
     }
+    fn card(row: Item) -> Card {
+        Card::from(row)
+    }
     fn actions(id: &str) -> Vec<Action>;
     fn run(id: &str, verb: &str, value: &str) -> ResultPage;
     fn field(_verb: &str) -> Option<&'static str> {
@@ -53,7 +60,9 @@ struct Manager<M> {
     started: std::time::Instant,
     operation: &'static str,
     request: Option<Request>,
-    rows: Vec<Item>,
+    rows: Vec<Card>,
+    hits: Vec<(Rect, Hit)>,
+    nav_top: usize,
     shown: Vec<usize>,
     list: ListState,
     query: String,
@@ -82,6 +91,8 @@ impl<M: Model> Manager<M> {
             operation: "jobs.loading",
             request: None,
             rows: vec![],
+            hits: vec![],
+            nav_top: 0,
             shown: vec![],
             list: ListState::default(),
             query: String::new(),
@@ -113,7 +124,7 @@ impl<M: Model> Manager<M> {
         self.operation = if verb == "list" {
             "jobs.loading"
         } else {
-            M::actions(&id)
+            self.actions(&id)
                 .into_iter()
                 .chain(M::direct(&id))
                 .chain(M::extra())
@@ -149,11 +160,12 @@ impl<M: Model> Manager<M> {
             .rows
             .iter()
             .enumerate()
-            .filter_map(|(i, row)| row.1.to_lowercase().contains(&q).then_some(i))
+            .filter_map(|(i, row)| row.matches(&q).then_some(i))
             .collect();
         self.list = ListState::default()
     }
     fn choose(&mut self, a: Action) {
+        self.list.notice.clear();
         if !M::mutable(a.0) {
             self.run(a.0);
             return;
@@ -184,7 +196,10 @@ impl<M: Model> Manager<M> {
             } else if matches!(a.0, "create" | "member-create") {
                 &self.value
             } else {
-                self.target.as_deref().unwrap_or("")
+                self.selected_card()
+                    .map(|c| c.title.as_str())
+                    .or(self.target.as_deref())
+                    .unwrap_or("")
             };
             let message = if matches!(a.0, "private" | "firewall-on") {
                 format!("{}? {}", tr(a.1), tr("security.warning"))
@@ -210,9 +225,12 @@ impl<M: Model> UiApplication for Manager<M> {
             return (62, 8);
         }
         if let Some(id) = &self.target {
-            (60, M::actions(id).len().max(1) as u16 + 5)
+            (60, self.actions(id).len().max(1) as u16 + 5)
         } else {
-            (76, self.rows.len().clamp(M::min_rows(), 17) as u16 + 5)
+            (
+                92,
+                self.rows.len().clamp(M::min_rows().max(13), 21) as u16 + 6,
+            )
         }
     }
     fn preferred(&mut self, w: u16) -> (u16, u16) {
@@ -246,12 +264,8 @@ impl<M: Model> UiApplication for Manager<M> {
         self.work = None;
         match res {
             Ok(Page::Edit(path)) => self.request = Some(Request::Edit(path)),
-            Ok(Page::Rows(rows)) => {
-                let idx = self.list.idx;
-                self.rows = rows;
-                self.search();
-                self.list.idx = idx;
-            }
+            Ok(Page::Rows(rows)) => self.install(rows.into_iter().map(M::card).collect()),
+            Ok(Page::Cards(cards)) => self.install(cards),
             Ok(Page::Report(v)) => {
                 if self
                     .target
@@ -263,12 +277,10 @@ impl<M: Model> UiApplication for Manager<M> {
                 self.report = Some(Report::new(v))
             }
             Ok(Page::Done) => {
-                if self.stay {
-                    self.list = ListState::default();
-                } else {
+                if !self.stay {
                     self.reset();
-                    self.run("list");
                 }
+                self.run("list");
                 self.list.notice = tr("mgr.done").into()
             }
             Err(e) => {
