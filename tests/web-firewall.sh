@@ -43,3 +43,21 @@ if lan_firewall "$hosts"; then exit 1; fi
 rm "$state/ufw"
 [[ -z $(lan_firewall "$hosts") ]]
 echo "LAN firewall tests passed"
+# Launch ingress as a separate process without network.sh variables.
+# Redirect filesystem paths to fixtures and stub host commands.
+(
+    root=$(mktemp -d)
+    trap 'rm -rf -- "$root"' EXIT
+    mkdir "$root/apps" "$root/state"
+    touch "$root/apps"/{app-peers,app-hosts,lan-hosts} "$root/state/ufw"
+    sed -e "s|/etc/rosplus/config|$PWD/network|g" \
+        -e "s|/var/lib/rosplus-apps|$root/apps|g" \
+        -e "s|/var/lib/rosplus-network|$root/state|g" \
+        -e "s|/etc/systemd/system|$root|g" network/ingress.sh >"$root/run"
+    ufw() { [[ $1 == status ]] && echo "Status: active"; }
+    systemctl() { return 1; }
+    export -f ufw systemctl
+    env -u base bash "$root/run" private
+    test -e "$root/state/app-hosts"
+)
+echo "Standalone ingress startup passed"
