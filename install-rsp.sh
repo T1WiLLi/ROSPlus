@@ -16,7 +16,7 @@ ln -sfn ../rsp-rescue.timer "$r/etc/systemd/system/timers.target.wants/rsp-rescu
 install -m644 rsp-watch@.service "$r/etc/systemd/system/rsp-watch@.service"
 install -m755 grow-root.sh "$r/usr/local/lib/rosplus/grow-root"
 install -m755 rosplus-firstboot "$r/usr/local/sbin/rsos-firstboot"
-echo 'ROSPlus 0.5.0' >"$r/etc/rosplus-release"
+echo 'ROSPlus 0.6.0' >"$r/etc/rosplus-release"
 cat >"$r/etc/systemd/system/rosplus-grow.service" <<'EOF'
 [Unit]
 Description=ROSPlus microSD expansion
