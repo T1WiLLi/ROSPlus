@@ -64,6 +64,11 @@ impl Notification {
     pub fn send(self) -> io::Result<()> {
         Store::account()?.change(Change::Push(self)).map(|_| ())
     }
+    pub fn post(self) {
+        crate::core::workers::submit(move || {
+            let _ = self.send();
+        });
+    }
 }
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]

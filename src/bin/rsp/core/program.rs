@@ -66,6 +66,9 @@ pub trait UiApplication: Program {
     fn editing(&self) -> bool {
         false
     }
+    fn busy(&self) -> bool {
+        false
+    }
     fn pending(&self) -> bool {
         false
     }

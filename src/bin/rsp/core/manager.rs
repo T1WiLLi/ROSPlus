@@ -49,6 +49,9 @@ pub trait Model: Send + 'static {
     }
 }
 struct Manager<M> {
+    progress: crate::plugins::progress::Progress,
+    started: std::time::Instant,
+    operation: &'static str,
     request: Option<Request>,
     rows: Vec<Item>,
     shown: Vec<usize>,
@@ -74,6 +77,9 @@ pub fn launch<M: Model>() -> crate::plugins::Launch {
 impl<M: Model> Manager<M> {
     fn new() -> Self {
         Self {
+            progress: Default::default(),
+            started: std::time::Instant::now(),
+            operation: "jobs.loading",
             request: None,
             rows: vec![],
             shown: vec![],
@@ -102,9 +108,31 @@ impl<M: Model> Manager<M> {
         let value = std::mem::take(&mut self.value);
         let (tx, rx) = mpsc::channel();
         self.work = Some(rx);
-        std::thread::spawn(move || {
-            let _ = tx.send(M::run(&id, verb, &value));
-        });
+        self.started = std::time::Instant::now();
+        self.progress = Default::default();
+        self.operation = if verb == "list" {
+            "jobs.loading"
+        } else {
+            M::actions(&id)
+                .into_iter()
+                .chain(M::direct(&id))
+                .chain(M::extra())
+                .find(|a| a.0 == verb)
+                .map_or("jobs.running", |a| a.1)
+        };
+        if !super::workers::submit(move || {
+            let result = M::run(&id, verb, &value);
+            let done = matches!(result, Ok(Page::Done));
+            let _ = tx.send(result);
+            if done {
+                use crate::plugins::notifications::{Level, Notification};
+                let _ =
+                    Notification::new(M::TITLE, Level::Success, "notifications.completed").send();
+            }
+        }) {
+            self.work = None;
+            self.popup = Some(Popup::error(tr("jobs.busy")));
+        }
     }
     fn reset(&mut self) {
         if self.target.take().is_some() {
@@ -166,93 +194,8 @@ impl<M: Model> Manager<M> {
             self.popup = Some(Popup::confirm(message));
         }
     }
-    fn input(&mut self, k: KeyCode) {
-        if self.work.is_some() {
-            return;
-        }
-        if let Some(report) = &mut self.report {
-            match k {
-                Esc | Backspace | Left => self.report = None,
-                _ => report.scroll(k),
-            }
-            return;
-        }
-        if self.action.is_some() || self.filter {
-            let field = self.action.is_some();
-            let text = if field {
-                &mut self.value
-            } else {
-                &mut self.query
-            };
-            match k {
-                Esc => {
-                    self.repeat = None;
-                    text.clear();
-                    self.action = None;
-                    self.filter = false
-                }
-                Enter => {
-                    if field {
-                        self.confirm()
-                    } else {
-                        self.filter = false
-                    }
-                    return;
-                }
-                Backspace => {
-                    text.pop();
-                }
-                Char(c) if !c.is_control() && text.len() < if field { 2048 } else { 64 } => {
-                    text.push(c)
-                }
-                _ => {}
-            }
-            if !field {
-                self.search()
-            }
-            return;
-        }
-        match k {
-            Esc | Backspace | Left => {
-                if self.target.is_some() {
-                    self.reset();
-                    if self.stay {
-                        self.run("list")
-                    }
-                } else {
-                    self.query.clear();
-                    self.search()
-                }
-            }
-            Char('/') if self.target.is_none() => self.filter = true,
-            Char('r') if self.target.is_none() => self.run("list"),
-            Char('+') if self.target.is_none() => {
-                if let Some(a) = M::extra() {
-                    self.choose(a)
-                }
-            }
-            Enter | Right => {
-                if let Some(id) = &self.target {
-                    if let Some(a) = M::actions(id).get(self.list.idx) {
-                        self.choose(a.clone())
-                    }
-                } else if let Some(&i) = self.shown.get(self.list.idx) {
-                    let id = self.rows[i].0.clone();
-                    self.previous = self.list.idx;
-                    self.target = Some(id.clone());
-                    self.list = ListState::default();
-                    if let Some(a) = M::direct(&id) {
-                        self.choose(a);
-                        if self.action.is_none() {
-                            self.reset()
-                        }
-                    }
-                }
-            }
-            _ => self.list.navigate(k),
-        }
-    }
 }
+mod input;
 impl<M: Model> Program for Manager<M> {
     fn label(&self) -> &'static str {
         tr(M::TITLE)
@@ -279,6 +222,9 @@ impl<M: Model> UiApplication for Manager<M> {
             self.dimensions()
         }
     }
+    fn busy(&self) -> bool {
+        self.work.is_some()
+    }
     fn pending(&self) -> bool {
         self.work.is_some()
     }
@@ -288,7 +234,13 @@ impl<M: Model> UiApplication for Manager<M> {
         };
         let res = match rx.try_recv() {
             Ok(v) => v,
-            Err(mpsc::TryRecvError::Empty) => return Update::Idle,
+            Err(mpsc::TryRecvError::Empty) => {
+                return if self.progress.tick() {
+                    Update::Redraw
+                } else {
+                    Update::Idle
+                }
+            }
             _ => Err(tr("mgr.error").into()),
         };
         self.work = None;
@@ -311,9 +263,6 @@ impl<M: Model> UiApplication for Manager<M> {
                 self.report = Some(Report::new(v))
             }
             Ok(Page::Done) => {
-                use crate::plugins::notifications::{Level, Notification};
-                let _ =
-                    Notification::new(M::TITLE, Level::Success, "notifications.completed").send();
                 if self.stay {
                     self.list = ListState::default();
                 } else {

@@ -1,4 +1,8 @@
 {
+  "jobs.busy": "File pleine. Réessaie dans un instant.",
+  "jobs.loading": "Actualisation",
+  "jobs.hint": "Tu peux changer de fenêtre pendant cette opération.",
+  "jobs.running": "En cours",
   "projects.header": "Projets   /   Environnements   /   Apps     + Créer",
   "projects.engine": "Moteur Docker et Traefik",
   "projects.new": "Créer une app VPN",

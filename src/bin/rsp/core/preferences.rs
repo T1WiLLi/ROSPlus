@@ -130,6 +130,9 @@ fn load_preferences() -> Preferences {
 thread_local! {
     static PREFS: RefCell<Preferences> = RefCell::new(load_preferences());
 }
+pub(super) fn use_snapshot(snapshot: Preferences) {
+    PREFS.set(snapshot);
+}
 pub(crate) fn preferences() -> Preferences {
     PREFS.with_borrow(Clone::clone)
 }

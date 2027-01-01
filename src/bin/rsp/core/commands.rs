@@ -78,14 +78,18 @@ impl CommandWindow {
         let op = self.active();
         let (tx, rx) = mpsc::channel();
         self.page = Page::Running(rx);
-        std::thread::spawn(move || {
+        self.progress = Default::default();
+        if !super::workers::submit(move || {
             let _ = tx.send(match op {
                 Operation::Notes | Operation::Download => {
                     crate::releases::query(op == Operation::Download)
                 }
                 _ => op.output(),
             });
-        });
+        }) {
+            self.page = Page::Menu;
+            self.popup = Some(Popup::error(tr("jobs.busy")));
+        }
     }
     fn input(&mut self, k: KeyCode) {
         use KeyCode::*;
@@ -158,6 +162,9 @@ impl UiApplication for CommandWindow {
             }
         }
     }
+    fn busy(&self) -> bool {
+        self.pending()
+    }
     fn pending(&self) -> bool {
         matches!(self.page, Page::Running(_))
     }
@@ -178,7 +185,7 @@ impl UiApplication for CommandWindow {
         };
         if self.active() == Operation::Download && lines.is_err() {
             use crate::plugins::notifications::{Level, Notification};
-            let _ = Notification::new("app.updates", Level::Error, "release.error").send();
+            Notification::new("app.updates", Level::Error, "release.error").post();
         }
         let lines = lines.unwrap_or_else(|detail| {
             self.popup = Some(Popup::error(format!(
