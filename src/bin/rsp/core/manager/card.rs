@@ -8,6 +8,8 @@ pub struct Card {
     pub detail: String,
     pub tone: Color,
     pub commands: Option<Vec<Action>>,
+    /// Actual state, keyed by the action that would change it.
+    pub switches: Vec<(&'static str, bool)>,
     pub hidden: Vec<&'static str>,
 }
 impl Card {
@@ -28,6 +30,7 @@ impl Card {
             tone,
             commands: None,
             hidden: vec![],
+            switches: vec![],
         }
     }
     pub(super) fn matches(&self, q: &str) -> bool {

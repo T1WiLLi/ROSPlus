@@ -157,11 +157,26 @@ impl<M: Model> Manager<M> {
         } else {
             self.actions(&c.id)
         };
+        let switches = c.switches.clone();
         let focused = self.target.is_some();
         if wide {
             let title = format!(" {}  {}", c.icon, c.title);
-            paint(f, row(r, 0), title, accent(), CARD);
-            paint(f, row(r, 1), format!(" {}", c.badge), c.tone, CARD);
+            let badge_width = Line::from(c.badge.as_str()).width() + 2;
+            if !c.badge.is_empty()
+                && Line::from(title.as_str()).width() + badge_width + 2 <= r.width as usize
+            {
+                let [left, tag] = ui::flex(
+                    row(r, 0),
+                    [Constraint::Fill(1), Constraint::Length(badge_width as u16)],
+                    0,
+                );
+                paint(f, left, title, accent(), CARD);
+                paint(f, tag, format!(" {}", c.badge), SURFACE, c.tone);
+                paint(f, row(r, 1), "", TEXT, CARD);
+            } else {
+                paint(f, row(r, 0), title, accent(), CARD);
+                paint(f, row(r, 1), format!(" {}", c.badge), c.tone, CARD);
+            }
             let text = if c.detail.is_empty() {
                 M::subtitle(&c.id)
             } else {
@@ -277,6 +292,23 @@ impl<M: Model> Manager<M> {
             };
             let lead = if active { "▌" } else { " " };
             paint(f, area, format!("{lead}{prefix}  {}", tr(action.1)), fg, bg);
+            if let Some(&(_, on)) = switches.iter().find(|(verb, _)| *verb == action.0) {
+                let w = if Line::from(tr(action.1)).width() + 15 <= area.width as usize {
+                    11
+                } else {
+                    4
+                };
+                if area.width >= 18
+                    && Line::from(tr(action.1)).width() + 4 + w as usize <= area.width as usize
+                {
+                    ui::toggle_switch(
+                        f,
+                        Rect::new(area.right() - w, area.y, w, 1),
+                        on,
+                        active || hover,
+                    );
+                }
+            }
             self.hits.register(area, Hit::Action(i));
             if active {
                 if let Some(report) = &mut self.report {
@@ -330,6 +362,9 @@ impl<M: Model> Manager<M> {
             );
             self.navigation(f, nav, true);
             self.details(f, right, true);
+            if self.columns == 2 && focused && self.list.notice.is_empty() && !self.busy() {
+                paint(f, row(r, r.height - 1), tr("ui.grid"), MUTED, SURFACE);
+            }
         } else if focused {
             self.details(f, body, false)
         } else {

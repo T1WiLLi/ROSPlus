@@ -1,4 +1,5 @@
 {
+  "ui.grid": " ← ↑ ↓ →  Select     Enter  Open     Esc  Back",
   "ui.logHint": " / Filter    R Refresh    PgUp / PgDn",
   "ui.jump": "Return to live output",
   "ui.history": "History",

@@ -66,6 +66,9 @@ impl Model for Alerts {
                 ),
                 Card::new("test", "▶", label("test"), "POST", "Webhook", accent()),
             ];
+            if active || !c.enabled {
+                v[0].switches.push(("toggle", active));
+            }
             for (i, id) in NAMES.iter().enumerate() {
                 let missing = i >= 4 && !installed();
                 let n = c.limits[i];
