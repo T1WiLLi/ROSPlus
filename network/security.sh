@@ -58,7 +58,11 @@ expire() {
     [[ -f $state/trial ]] || return 0
     read -r type started <"$state/trial"
     if [[ $type == private ]]; then remove_table rsp_private; rm -f "$state/private"
-    else ufw --force disable; rm -f "$state/ufw"; fi
+    else
+        lan_firewall "" || echo 'Check ROSPlus-LAN rules' >&2
+        ufw --force disable
+        rm -f "$state/ufw"
+    fi
     rm "$state/trial"
     audit rollback "$type"
 }
@@ -84,6 +88,35 @@ EOF
     echo "$1 $(ticks)" >"$state/trial"
     sync -f "$state"
 }
+# The network lock serializes firewall changes with all Traefik revisions.
+# Only the LAN entry point needs a dynamic rule. Tunnel uses loopback,
+# internal apps have no listener and the VPN has its own interface policy.
+lan_firewall() {
+    [[ -f $state/ufw ]] || return 0
+    local hosts=$1 addr='' dev='' subnet='' rules line wanted='' found=no
+    if [[ -s $hosts ]]; then
+        read -r addr _ <"$hosts"
+        [[ $addr =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]] || return 1
+        dev=$(ip -4 -o addr show scope global | awk -v ip="$addr" '$2 ~ /^(eth|en|wl)/ && $4 == ip "/24" {print $2}')
+        [[ $dev =~ ^[[:alnum:]_.-]+$ ]] || return 1
+        subnet=${addr%.*}.0/24
+        wanted="$addr 443/tcp on $dev ALLOW $subnet"
+    fi
+    rules=$(LC_ALL=C ufw status | awk '{$1=$1; print}') || return 1
+    [[ $rules == "Status: active"* ]] || return 0
+    while IFS= read -r line; do
+        line=${line/ ALLOW IN / ALLOW }
+        if [[ -n $wanted && ( $line == "$wanted" || $line == "$wanted #"* ) ]]; then
+            # An identical manual rule already grants access. Never claim it.
+            found=yes
+        elif [[ $line =~ ^([0-9.]+)\ 443/tcp\ on\ ([a-zA-Z0-9_.-]+)\ ALLOW\ ([0-9.]+/24)\ #\ ROSPlus-LAN$ ]]; then
+            ufw --force delete allow in on "${BASH_REMATCH[2]}" proto tcp from "${BASH_REMATCH[3]}" to "${BASH_REMATCH[1]}" port 443 || return 1
+        fi
+    done <<<"$rules"
+    if [[ -n $wanted && $found == no ]]; then
+        ufw allow in on "$dev" proto tcp from "$subnet" to "$addr" port 443 comment ROSPlus-LAN
+    fi
+}
 firewall() {
     [[ ! -e $state/ufw ]] || fail 'Already managed.'
     ufw status | grep -q '^Status: inactive' || fail 'Existing firewall is not managed by ROSPlus.'
@@ -95,6 +128,7 @@ firewall() {
     ufw allow in on rsp0 to 10.77.0.1 port 443 proto tcp
     ufw --force enable
     touch "$state/ufw"
+    lan_firewall /var/lib/rosplus-apps/lan-hosts
     trap - ERR
 }
 web_rule() {
@@ -160,6 +194,7 @@ security() {
         firewall-off)
             [[ -e $state/ufw && ! -e $state/trial ]]
             web_rule firewall-off
+            lan_firewall ""
             ufw --force disable
             rm "$state/ufw";;
         allow|deny|unallow|undeny) port;;

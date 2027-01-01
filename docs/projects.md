@@ -57,7 +57,7 @@ Store the example token before deployment using the masked Projects field or `rs
 | --- | --- |
 | `vpn` (default) | Private DNS → 10.77.0.1 port 443 → Traefik → healthy replicas. Omit clients for all WireGuard peers. Named lists select exact peer addresses. |
 | `internal` | Docker network only. Same-environment containers share a trust boundary. |
-| `lan` | Explicit HTTPS on the configured wired or Wi-Fi IPv4 address, port 8443. Requires a private /24. Only clients in the same /24 are accepted. Configure local DNS and the host firewall separately. Trust the same private CA as VPN clients. |
+| `lan` | HTTPS on the configured wired or Wi-Fi IPv4 address, port 443. Requires a private /24. ROSPlus-managed UFW allows only that subnet on that interface and removes its tagged rule after the last LAN route stops. Configure local DNS and trust the same private CA as VPN clients. |
 | `public` | Explicit opt-in to a separate HTTP listener on 127.0.0.1 port 9080. Use a trusted HTTPS tunnel and public DNS. |
 
 Use a unique hostname per app. Docker uses internal bridges in 10.201.0.0/16 with no published ports or internet egress. Reserve this address space. Up to 15 services share an environment, with up to eight replicas per app. Traefik runs under a dedicated account without Docker socket access. A route change briefly restarts the proxy. VPN access policies apply to ingress. Other containers in the same environment can communicate directly.
