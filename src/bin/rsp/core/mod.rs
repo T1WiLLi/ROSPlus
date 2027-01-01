@@ -1,6 +1,7 @@
 pub mod alerts;
 pub mod background;
 pub mod commands;
+pub mod interface;
 pub mod list;
 pub mod manager;
 pub mod metrics;

@@ -3,6 +3,7 @@ use super::*;
 fn single_line_preview_fits_natural_size() {
     use ratatui::backend::TestBackend;
     let mut app = explorer();
+    settle(&mut app);
     app.files = vec![Entry {
         path: "test".into(),
         name: "test".into(),
@@ -42,6 +43,7 @@ fn cat_reads_spaces_and_filters_control_codes() {
 fn right_click_directory_defers_open_and_copies_correct_path() {
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
     let mut app = explorer();
+    settle(&mut app);
     let r = Rect::new(4, 2, 36, 7);
     app.files = vec![Entry::new(
         "/tmp".into(),
@@ -72,8 +74,10 @@ fn right_click_directory_defers_open_and_copies_correct_path() {
 fn pinned_entries_remain_accessible_and_menu_fits_at_small_sizes() {
     use ratatui::backend::TestBackend;
     let mut app = explorer();
+    settle(&mut app);
     app.pins = vec!["/tmp/.rsp-missing-entry".into(), "/tmp".into()];
     app.visit(PathBuf::new(), 0);
+    settle(&mut app);
     assert_eq!(app.shown.len(), 2);
     app.list.idx = 1;
     app.show_menu(Some(Position::new(44, 12)), true);
@@ -89,4 +93,23 @@ fn pinned_entries_remain_accessible_and_menu_fits_at_small_sizes() {
             .collect::<String>();
         assert!(text.contains(tr("files.unpin")));
     }
+}
+fn settle(app: &mut Files) {
+    for _ in 0..1500 {
+        app.poll();
+        if !app.pending() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("Directory worker timed out")
+}
+#[test]
+fn cancellation_drops_stale_directory_results() {
+    let mut app = explorer();
+    app.key(KeyCode::Esc.into(), &Status::default());
+    assert!(!app.pending());
+    app.visit("/tmp".into(), 0);
+    settle(&mut app);
+    assert_eq!(app.path, PathBuf::from("/tmp"));
 }

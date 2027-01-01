@@ -101,7 +101,19 @@ impl Report {
             .enumerate()
         {
             f.render_widget(
-                Paragraph::new(line.as_str()),
+                Paragraph::new(line.as_str()).fg({
+                    let text = line.to_ascii_lowercase();
+                    if text.contains("failed") || text.contains("error:") || text.contains("erreur")
+                    {
+                        super::preferences::PINK
+                    } else if text.contains("warning") || text.contains("avertissement") {
+                        Color::Rgb(249, 205, 117)
+                    } else if text.ends_with(" active") {
+                        super::preferences::MINT
+                    } else {
+                        super::preferences::TEXT
+                    }
+                }),
                 Rect::new(r.x + 1, r.y + 2 + i as u16, self.columns, 1),
             )
         }

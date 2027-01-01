@@ -1,4 +1,5 @@
 mod actions;
+mod jobs;
 mod reader;
 use reader::{cat, checked, modified};
 mod draw;
@@ -38,6 +39,8 @@ enum Mode {
     Menu,
 }
 struct Files {
+    job: Option<jobs::Job>,
+    progress: crate::plugins::progress::Progress,
     path: PathBuf,
     files: Vec<Entry>,
     shown: Vec<usize>,
@@ -66,6 +69,8 @@ fn explorer() -> Files {
         .unwrap_or_else(|| "/".into());
     let prefs = preferences();
     let mut app = Files {
+        job: None,
+        progress: Default::default(),
         path: if prefs.files.start_pinned {
             PathBuf::new()
         } else {
@@ -161,6 +166,10 @@ impl Files {
         self.path.as_os_str().is_empty()
     }
     fn select_path(&mut self, path: &Path) {
+        if let Some(j) = &mut self.job {
+            j.select = Some(path.into());
+            return;
+        }
         if let Some(i) = self.shown.iter().position(|&i| self.files[i].path == path) {
             self.list.idx = i;
         }
@@ -172,16 +181,7 @@ impl Files {
             self.select_path(&path)
         }
     }
-    fn visit(&mut self, path: PathBuf, direction: i8) {
-        self.mode = Mode::Browse;
-        let (path, entries) = if path.as_os_str().is_empty() {
-            (path, None)
-        } else {
-            match checked(&path).and_then(|p| fs::read_dir(&p).map(|dir| (p, Some(dir)))) {
-                Ok(v) => v,
-                Err(e) => return self.fail(e),
-            }
-        };
+    fn arrive(&mut self, path: PathBuf, direction: i8) {
         if self.path != path {
             match direction {
                 -1 => {
@@ -203,59 +203,6 @@ impl Files {
             self.query.clear();
             self.path = path;
         }
-        self.files.clear();
-        if let Some(entries) = entries {
-            for e in entries.flatten().take(4097) {
-                if self.files.len() == 4096 {
-                    self.popup = Some(Popup::warning(tr("common.4096_entry_limit")));
-                    break;
-                }
-                if let Ok(meta) = e.metadata() {
-                    self.files.push(Entry::new(e.path(), Some(meta)));
-                }
-            }
-        } else {
-            for p in &self.pins {
-                // Keep missing entries removable without following a replaced link.
-                let meta = checked(p).and_then(fs::symlink_metadata).ok();
-                self.files.push(Entry::new(p.clone(), meta));
-            }
-        }
-        self.sort()
-    }
-    fn open(&mut self, edit: bool) {
-        self.mode = Mode::Browse;
-        let Some(e) = self.selected() else { return };
-        let path = e.path.clone();
-        if e.dir {
-            return self.visit(path, 0);
-        }
-        if !e.regular {
-            self.popup = Some(Popup::warning(tr("common.special_path_or_link")));
-            return;
-        }
-        let name = e.name.clone();
-        let result = checked(&path).and_then(|p| {
-            if !p.is_file() {
-                return Err(io::Error::other(tr("common.special_file")));
-            }
-            if edit {
-                if fs::metadata(&p)?.len() > 8 * 1024 * 1024 {
-                    return Err(io::Error::other(tr("files.large")));
-                }
-                if read_regular(&p, 65536)?.contains(&0) {
-                    return Err(io::Error::other(tr("common.binary_file")));
-                }
-                self.edited = Some(path);
-                self.request = Some(Request::Edit(p))
-            } else {
-                self.report = Some((format!("cat · {name}"), Report::new(cat(&p)?)))
-            }
-            Ok(())
-        });
-        if let Err(e) = result {
-            self.fail(e)
-        }
     }
 }
 impl Program for Files {
@@ -264,7 +211,19 @@ impl Program for Files {
     }
 }
 impl UiApplication for Files {
+    fn busy(&self) -> bool {
+        self.pending()
+    }
+    fn pending(&self) -> bool {
+        self.job.is_some()
+    }
+    fn poll(&mut self) -> Update {
+        self.receive()
+    }
     fn set_focus(&mut self, focused: bool) {
+        if self.pending() {
+            return;
+        }
         if !focused {
             if self.mode == Mode::Menu {
                 self.mode = Mode::Browse;
@@ -307,10 +266,18 @@ impl UiApplication for Files {
         }
     }
     fn key(&mut self, k: KeyEvent, _: &Status) {
+        if self.pending() {
+            if k.code == KeyCode::Esc {
+                self.job = None;
+            }
+            return;
+        }
         self.input(k)
     }
     fn mouse(&mut self, e: MouseEvent, r: Rect, _: &Status) {
-        self.pointer(e, r)
+        if !self.pending() {
+            self.pointer(e, r)
+        }
     }
     fn paste(&mut self, v: &str) {
         if matches!(self.mode, Mode::Address | Mode::Filter) {
@@ -320,6 +287,20 @@ impl UiApplication for Files {
         }
     }
     fn draw(&mut self, f: &mut Frame, r: Rect, _: &Status) {
-        self.render(f, r)
+        self.render(f, r);
+        if self.pending() && r.height >= 2 {
+            f.render_widget(
+                ratatui::widgets::Paragraph::new(format!(
+                    " ◷  {}   ·   {}",
+                    tr("jobs.loading"),
+                    tr("panel.cancel")
+                ))
+                .fg(accent())
+                .bg(BAR),
+                Rect::new(r.x, r.bottom() - 2, r.width, 1),
+            );
+            self.progress
+                .draw(f, Rect::new(r.x, r.bottom() - 1, r.width, 1));
+        }
     }
 }

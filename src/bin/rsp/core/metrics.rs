@@ -19,6 +19,8 @@ pub struct Proc {
 }
 #[derive(Default, Serialize)]
 pub struct Status {
+    #[serde(skip)]
+    pub link: super::interface::Interface,
     pub version: &'static str,
     pub hostname: String,
     pub kernel: String,
@@ -190,6 +192,7 @@ impl Meter {
         let ram_available = field("MemAvailable:");
         let (disk_total, disk_available, disk_used) = disk();
         let sample = Status {
+            link: super::interface::Interface::read(&interface),
             cores: usage,
             load: read("/proc/loadavg")
                 .split_whitespace()

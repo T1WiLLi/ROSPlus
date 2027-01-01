@@ -9,6 +9,8 @@ pub struct Monitor {
     editing: bool,
     cpu: bool,
     history: Vec<(u64, f64, u64)>,
+    cache: Option<(u64, bool, String)>,
+    order: Vec<usize>,
     ids: Vec<(u32, u64)>,
     detail: Option<(u32, u64)>,
 }
@@ -21,6 +23,8 @@ impl Default for Monitor {
             cpu: true,
             history: vec![],
             ids: vec![],
+            cache: None,
+            order: vec![],
             detail: None,
         }
     }
@@ -178,49 +182,88 @@ impl UiApplication for Monitor {
             f.render_widget(Paragraph::new(data), Rect::new(r.x, r.y, r.width, 4));
         }
         let r = body;
-        let mut lines: Vec<Line> = vec![];
-        let title: String;
-        let subtitle: String;
         let accent = accent();
-        let query = self.query.to_lowercase();
-        let mut rows: Vec<_> = s
-            .processes
-            .iter()
-            .filter(|p| {
-                p.name.to_lowercase().contains(&query) || p.pid.to_string().contains(&query)
-            })
-            .collect();
-        if self.cpu {
-            rows.sort_by(|a, b| b.cpu.total_cmp(&a.cpu))
+        if !self
+            .cache
+            .as_ref()
+            .is_some_and(|(t, c, q)| *t == s.uptime && *c == self.cpu && q == &self.query)
+        {
+            let query = self.query.to_lowercase();
+            self.order.clear();
+            self.order.extend(
+                s.processes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| {
+                        query.is_empty()
+                            || p.name.to_lowercase().contains(&query)
+                            || p.pid.to_string().contains(&query)
+                    })
+                    .map(|(i, _)| i),
+            );
+            if self.cpu {
+                self.order
+                    .sort_by(|&a, &b| s.processes[b].cpu.total_cmp(&s.processes[a].cpu));
+            }
+            self.ids = self
+                .order
+                .iter()
+                .map(|&i| {
+                    let p = &s.processes[i];
+                    (p.pid, p.started)
+                })
+                .collect();
+            self.cache = Some((s.uptime, self.cpu, self.query.clone()));
         }
-        title = format!(
+        let title = format!(
             " {} ↓ [s]  / {}{}",
             if self.cpu { "CPU" } else { "RAM" },
-            if query.is_empty() && !self.editing {
+            if self.query.is_empty() && !self.editing {
                 tr("common.filter")
             } else {
                 &self.query
             },
             if self.editing { "▏" } else { "" }
         );
-        subtitle = format!(
+        let subtitle = format!(
             " {:>6} {:>6} {:>9}   {}",
             "PID",
             "CPU %",
             "RAM",
-            tr("common.process")
+            format!(
+                "{}{}",
+                if r.width >= 64 { "          " } else { "" },
+                tr("common.process")
+            )
         );
-        self.ids = rows.iter().map(|p| (p.pid, p.started)).collect();
-        for p in rows {
-            lines.push(Line::from(vec![
+        let lines = self.order.iter().map(|&i| {
+            let Some(p) = s.processes.get(i) else {
+                return Line::default();
+            };
+            let share = if self.cpu {
+                p.cpu / 100.
+            } else {
+                p.rss as f64 / s.ram_total.max(1) as f64
+            };
+            let n = (share * 8.).ceil().clamp(0., 8.) as usize;
+            let mut parts = vec![
                 format!(" {:>6} ", p.pid).fg(MUTED),
                 format!("{:>6.1} ", p.cpu).fg(MINT),
                 format!("{:>9}   ", size(p.rss)).fg(accent),
-                p.name.as_str().into(),
-            ]));
-        }
-
-        self.list.draw(f, r, title, subtitle, lines);
+            ];
+            if r.width >= 64 {
+                parts.push(
+                    format!("{}{}  ", "━".repeat(n), "─".repeat(8 - n)).fg(if self.cpu {
+                        MINT
+                    } else {
+                        accent
+                    }),
+                );
+            }
+            parts.push(p.name.as_str().into());
+            Line::from(parts)
+        });
+        self.list.draw_rows(f, r, title, subtitle, lines);
     }
 }
 #[cfg(test)]
