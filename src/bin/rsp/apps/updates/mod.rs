@@ -36,7 +36,7 @@ struct Updates {
     restart: bool,
     installing: bool,
     selected: usize,
-    buttons: Vec<(Rect, usize)>,
+    buttons: crate::core::ui::Controls<usize>,
 }
 impl Updates {
     fn new() -> Self {
@@ -54,7 +54,7 @@ impl Updates {
             restart: false,
             installing: false,
             selected: 0,
-            buttons: vec![],
+            buttons: Default::default(),
         }
     }
     fn start(&mut self, task: Task) {
@@ -240,12 +240,7 @@ impl UiApplication for Updates {
             return;
         }
         if let Some(v) = &mut self.report {
-            if click
-                && self
-                    .buttons
-                    .iter()
-                    .any(|(rect, _)| rect.contains((e.column, e.row).into()))
-            {
+            if self.buttons.click(e).is_some() {
                 self.report = None
             } else if e.kind == MouseEventKind::ScrollUp {
                 v.scroll(Up)
@@ -260,11 +255,7 @@ impl UiApplication for Updates {
             }
             return;
         }
-        if let Some(&(_, i)) = self
-            .buttons
-            .iter()
-            .find(|(r, _)| r.contains((e.column, e.row).into()))
-        {
+        if let Some(i) = self.buttons.at(e) {
             self.selected = i;
             if click {
                 self.activate(i)

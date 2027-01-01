@@ -1,4 +1,9 @@
 {
+  "ui.logHint": " / Filter    R Refresh    PgUp / PgDn",
+  "ui.jump": "Return to live output",
+  "ui.history": "History",
+  "ui.open": "Open",
+  "ui.launcher": "Search applications",
   "ui.previous": "Back",
   "ui.next": "Forward",
   "ui.parent": "Parent folder",

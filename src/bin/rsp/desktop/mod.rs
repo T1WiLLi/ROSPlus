@@ -1,3 +1,4 @@
+mod launcher;
 use windows::Win;
 // Session state and event loop. Each child module owns one desktop behavior.
 mod inbox;

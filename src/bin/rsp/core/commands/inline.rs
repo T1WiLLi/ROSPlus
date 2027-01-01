@@ -35,7 +35,11 @@ impl CommandWindow {
                     _ => self.progress.draw(f, content),
                 }
             } else {
-                let p = Paragraph::new(label);
+                let p = Paragraph::new(label).bg(if ui::hot(area, item.label()) {
+                    ui::HOVER
+                } else {
+                    ui::CARD
+                });
                 f.render_widget(
                     if item.needs_confirmation() {
                         p.fg(WARN)
@@ -45,7 +49,7 @@ impl CommandWindow {
                     area,
                 );
             }
-            self.hits.push((area, i));
+            self.hits.register(area, i);
         }
         bar(
             f,

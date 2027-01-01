@@ -48,7 +48,7 @@ pub trait UiApplication: Program {
     }
     fn answer(&mut self, _accepted: bool) {}
     fn set_focus(&mut self, _focused: bool) {}
-    fn selectable(&self) -> bool {
+    fn selectable(&self, _area: Rect, _row: u16) -> bool {
         false
     }
     fn selection(&self, _start: (u16, u16), _end: (u16, u16)) -> String {

@@ -10,6 +10,8 @@ use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKin
 use ratatui::{prelude::*, widgets::*};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 mod inline;
+mod menu;
+use crate::core::ui;
 const BAR: Color = Color::Rgb(49, 50, 68);
 const WARN: Color = Color::Rgb(243, 139, 168);
 fn row(r: Rect, y: u16) -> Rect {
@@ -41,7 +43,8 @@ pub struct CommandWindow {
     ops: &'static [Operation],
     selected: usize,
     first: usize,
-    hits: Vec<(Rect, usize)>,
+    hits: ui::Controls<usize>,
+    filter: menu::Filter,
     page: Page,
     direct: bool,
     popup: Option<Popup>,
@@ -66,7 +69,8 @@ impl CommandWindow {
             ops,
             selected: 0,
             first: 0,
-            hits: vec![],
+            hits: Default::default(),
+            filter: Default::default(),
             page: Page::Menu,
             direct: false,
             popup: None,
@@ -106,6 +110,13 @@ impl CommandWindow {
     }
     fn input(&mut self, k: KeyCode) {
         use KeyCode::*;
+        if self.direct {
+            if let Page::Result(v) = &mut self.page {
+                if self.filter.input(k, v) {
+                    return;
+                }
+            }
+        }
         match &mut self.page {
             Page::Confirm => {}
             Page::Running(_) => {}
@@ -218,14 +229,14 @@ impl UiApplication for CommandWindow {
             vec![tr("error.command").into(), detail]
         });
         self.page = Page::Result(if self.direct {
-            Report::new(lines)
+            self.filter.load(lines)
         } else {
             Report::inline(lines)
         });
         Update::Redraw
     }
     fn editing(&self) -> bool {
-        matches!(self.page, Page::Confirm)
+        self.filter.editing || matches!(self.page, Page::Confirm)
     }
     fn key(&mut self, k: KeyEvent, _: &Status) {
         self.input(k.code)
@@ -241,11 +252,7 @@ impl UiApplication for CommandWindow {
             MouseEventKind::ScrollDown => self.input(Down),
             MouseEventKind::Down(MouseButton::Left) => match self.page {
                 Page::Result(_) if !self.direct => {
-                    if let Some(&(_, index)) = self
-                        .hits
-                        .iter()
-                        .find(|(area, _)| area.contains((e.column, e.row).into()))
-                    {
+                    if let Some(index) = self.hits.click(e) {
                         self.page = Page::Menu;
                         if index != self.selected {
                             self.selected = index;
@@ -253,13 +260,19 @@ impl UiApplication for CommandWindow {
                         }
                     }
                 }
-                Page::Result(_) if y == 0 => self.input(if self.direct { Char('r') } else { Esc }),
+                Page::Result(_) if y == 0 => {
+                    self.filter.editing = false;
+                    if x < r.width.saturating_sub(12) {
+                        self.input(Char('/'))
+                    } else {
+                        self.input(Char('r'))
+                    }
+                }
                 Page::Result(_) if y == r.height - 1 => {
                     self.input(if x < r.width / 2 { PageUp } else { PageDown })
                 }
-                Page::Menu if y >= 2 && y < r.height - 1 => {
-                    let i = self.first + (y as usize - 2) / stride(self.ops, r);
-                    if i < self.ops.len() {
+                Page::Menu => {
+                    if let Some(i) = self.hits.click(e) {
                         self.selected = i;
                         self.activate()
                     }
@@ -280,62 +293,14 @@ impl UiApplication for CommandWindow {
         let op = self.active();
         let footer = row(r, r.height - 1);
         match &mut self.page {
-            Page::Menu => {
-                bar(f, row(r, 0), self.label());
-                f.render_widget(Paragraph::new(tr("common.enter_open")), row(r, 1));
-                let step = stride(self.ops, r);
-                let page = (r.height - 3) as usize / step;
-                self.first = self
-                    .first
-                    .min(self.selected)
-                    .max((self.selected + 1).saturating_sub(page));
-                for (i, item) in self.ops.iter().enumerate().skip(self.first).take(page) {
-                    let mut line = Paragraph::new(format!(
-                        " {}  {}",
-                        match item {
-                            Operation::Doctor => "◉",
-                            Operation::Logs => "≡",
-                            Operation::Repair => "✚",
-                            Operation::Reboot => "↻",
-                            Operation::Poweroff => "⏻",
-                            _ if item.needs_confirmation() => "!",
-                            _ => "›",
-                        },
-                        item.label()
-                    ));
-                    if i == self.selected {
-                        line = line.bg(BAR).bold()
-                    }
-                    if item.needs_confirmation() {
-                        line = line.fg(WARN)
-                    }
-                    let y = 2 + ((i - self.first) * step) as u16;
-                    f.render_widget(line, row(r, y));
-                    if step == 2 {
-                        let key = match item {
-                            Operation::Doctor => "tools.doctor",
-                            Operation::Logs => "tools.logs",
-                            Operation::Repair => "tools.repair",
-                            Operation::Reboot => "tools.reboot",
-                            _ => "tools.off",
-                        };
-                        let mut note = Paragraph::new(format!("    {}", tr(key)))
-                            .fg(super::preferences::MUTED);
-                        if i == self.selected {
-                            note = note.bg(BAR);
-                        }
-                        f.render_widget(note, row(r, y + 1));
-                    }
-                }
-                bar(
-                    f,
-                    footer,
-                    &format!(" {} / {}", self.selected + 1, self.ops.len()),
-                )
-            }
+            Page::Menu => self.draw_menu(f, r),
             Page::Confirm => {}
             Page::Running(_) => {
                 bar(f, row(r, 0), &format!(" {}…", op.label()));
+                ui::skeleton(
+                    f,
+                    Rect::new(r.x, r.y + 3, r.width, r.height.saturating_sub(4)),
+                );
                 self.progress.draw(f, row(r, 2));
                 f.render_widget(
                     Paragraph::new(tr("jobs.hint")).fg(super::preferences::MUTED),
@@ -343,12 +308,8 @@ impl UiApplication for CommandWindow {
                 );
             }
             Page::Result(report) => {
-                let (title, hint) = if self.direct {
-                    (format!(" ↻  {} [r]", op.label()), tr("common.refresh"))
-                } else {
-                    (format!(" ‹  {}", op.label()), tr("common.back"))
-                };
-                report.draw(f, r, &title, hint)
+                report.draw(f, r, "", tr("ui.logHint"));
+                self.filter.draw(f, row(r, 0));
             }
         }
     }

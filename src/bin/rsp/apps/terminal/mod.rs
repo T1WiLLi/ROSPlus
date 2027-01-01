@@ -1,3 +1,4 @@
+use crate::core::ui;
 mod pty;
 use crate::core::{metrics::Status, preferences::tr, program::*};
 use crossterm::event::{KeyEvent, MouseEvent, MouseEventKind};
@@ -5,6 +6,7 @@ use pty::Pty;
 use ratatui::prelude::*;
 struct Terminal {
     pty: Pty,
+    controls: ui::Controls<i32>,
     focused: bool,
     editor: bool,
 }
@@ -19,6 +21,7 @@ pub fn editor(path: &std::path::Path) -> crate::plugins::Launch {
     cmd.args(["--ignorercfiles", "--"]).arg(path);
     Ok(Box::new(Terminal {
         pty: Pty::spawn(80, 24, cmd)?,
+        controls: Default::default(),
         focused: true,
         editor: true,
     }))
@@ -26,6 +29,7 @@ pub fn editor(path: &std::path::Path) -> crate::plugins::Launch {
 pub fn launch() -> crate::plugins::Launch {
     Ok(Box::new(Terminal {
         pty: Pty::new(80, 24)?,
+        controls: Default::default(),
         focused: true,
         editor: false,
     }))
@@ -51,7 +55,7 @@ impl UiApplication for Terminal {
         true
     }
     fn dimensions(&self) -> (u16, u16) {
-        (82, 26)
+        (82, if self.editor { 26 } else { 27 })
     }
     fn editing(&self) -> bool {
         true
@@ -59,8 +63,8 @@ impl UiApplication for Terminal {
     fn set_focus(&mut self, focused: bool) {
         self.focused = focused
     }
-    fn selectable(&self) -> bool {
-        true
+    fn selectable(&self, r: Rect, y: u16) -> bool {
+        self.editor || r.height < 9 || r.width < 36 || y + 1 != r.bottom()
     }
     fn selection(&self, start: (u16, u16), end: (u16, u16)) -> String {
         self.pty.selection(start, end)
@@ -81,6 +85,10 @@ impl UiApplication for Terminal {
         self.pty.key(k)
     }
     fn mouse(&mut self, e: MouseEvent, _: Rect, _: &Status) {
+        if let Some(delta) = self.controls.click(e) {
+            self.pty.scroll(delta);
+            return;
+        }
         match e.kind {
             MouseEventKind::ScrollUp => self.pty.scroll(3),
             MouseEventKind::ScrollDown => self.pty.scroll(-3),
@@ -91,7 +99,40 @@ impl UiApplication for Terminal {
         self.pty.paste(v)
     }
     fn draw(&mut self, f: &mut Frame, r: Rect, _: &Status) {
-        self.pty.draw(f, r, self.focused)
+        self.controls.clear();
+        if self.editor || r.height < 9 || r.width < 36 {
+            return self.pty.draw(f, r, self.focused);
+        }
+        let [body, foot] = ui::column(r, [Constraint::Fill(1), Constraint::Length(1)], 0);
+        self.pty.draw(f, body, self.focused);
+        let [info, up, down, live] = ui::flex(
+            foot,
+            [
+                Constraint::Fill(1),
+                Constraint::Length(4),
+                Constraint::Length(4),
+                Constraint::Length(13),
+            ],
+            1,
+        );
+        let offset = self.pty.offset();
+        let caption = if offset == 0 {
+            format!(" >_  {} × {}", body.width, body.height)
+        } else {
+            format!(" ↑  {offset}  {}", tr("ui.history"))
+        };
+        f.render_widget(
+            ratatui::widgets::Paragraph::new(caption)
+                .fg(crate::core::preferences::MUTED)
+                .bg(ui::SURFACE),
+            info,
+        );
+        let step = i32::from(body.height) - 1;
+        self.controls.button(f, up, step, "▲", false);
+        self.controls.button(f, down, -step, "▼", false);
+        self.controls
+            .button(f, live, -i32::MAX, tr("ui.live"), offset == 0);
+        ui::hot(live, tr("ui.jump"));
     }
 }
 #[cfg(test)]

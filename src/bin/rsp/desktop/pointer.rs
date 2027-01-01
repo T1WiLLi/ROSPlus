@@ -35,6 +35,16 @@ impl Desk {
         let (x, y) = (e.column, e.row);
         self.hover = Some((x, y));
         self.keyboard = false;
+        if self.menu == Some(Menu::Search) {
+            let key = match e.kind {
+                MouseEventKind::ScrollUp => Some(Up),
+                MouseEventKind::ScrollDown => Some(Down),
+                _ => None,
+            };
+            if let Some(k) = key {
+                return self.key(k.into(), a, s);
+            }
+        }
         if self.menu == Some(Menu::Notifications) {
             match e.kind {
                 MouseEventKind::ScrollUp => return self.notification_key(Up, a),
@@ -219,7 +229,7 @@ impl Desk {
                 let app = &mut self.wins[i].view;
                 match e.kind {
                     MouseEventKind::Down(MouseButton::Middle) => app.paste(&self.clip),
-                    MouseEventKind::Down(MouseButton::Left) if app.selectable() => {
+                    MouseEventKind::Down(MouseButton::Left) if app.selectable(body, y) => {
                         let p = (x - body.x, y - body.y);
                         self.drag = Some(Drag::Select(id, p, p))
                     }
