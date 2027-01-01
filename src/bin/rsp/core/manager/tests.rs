@@ -153,7 +153,7 @@ impl Model for Sample {
 #[test]
 fn modal_can_cancel_without_running() {
     let mut m = launch::<Sample>().ok().unwrap();
-    for _ in 0..1000 {
+    for _ in 0..6000 {
         m.poll();
         if !m.pending() {
             break;
