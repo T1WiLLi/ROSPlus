@@ -1,0 +1,17 @@
+{
+  "slot": 13,
+  "title": "app.projects",
+  "keywords": "projets docker compose traefik projects apps deployments vpn",
+  "color": [
+    130,
+    185,
+    255
+  ],
+  "sign": "▦",
+  "icon": [
+    " ╭─┬─╮ ",
+    " ├─┼─┤ ",
+    " ╰─┴─╯ "
+  ],
+  "multiple": false
+}

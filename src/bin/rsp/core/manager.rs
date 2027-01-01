@@ -9,6 +9,7 @@ use ratatui::prelude::*;
 use std::sync::mpsc::{self, Receiver};
 pub type ResultPage = Result<Page, String>;
 pub enum Page {
+    Edit(std::path::PathBuf),
     Rows(Vec<Item>),
     Report(Vec<String>),
     Done,
@@ -48,6 +49,7 @@ pub trait Model: Send + 'static {
     }
 }
 struct Manager<M> {
+    request: Option<Request>,
     rows: Vec<Item>,
     shown: Vec<usize>,
     list: ListState,
@@ -72,6 +74,7 @@ pub fn launch<M: Model>() -> crate::plugins::Launch {
 impl<M: Model> Manager<M> {
     fn new() -> Self {
         Self {
+            request: None,
             rows: vec![],
             shown: vec![],
             list: ListState::default(),
@@ -290,6 +293,7 @@ impl<M: Model> UiApplication for Manager<M> {
         };
         self.work = None;
         match res {
+            Ok(Page::Edit(path)) => self.request = Some(Request::Edit(path)),
             Ok(Page::Rows(rows)) => {
                 let idx = self.list.idx;
                 self.rows = rows;
@@ -336,6 +340,9 @@ impl<M: Model> UiApplication for Manager<M> {
     }
     fn take_popup(&mut self) -> Option<Popup> {
         self.popup.take()
+    }
+    fn take_request(&mut self) -> Option<Request> {
+        self.request.take()
     }
     fn answer(&mut self, ok: bool) {
         if let Some(a) = self.action.take() {

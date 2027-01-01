@@ -58,6 +58,27 @@ fn create(id: &str, image: &str, port: &str) -> Result<String> {
     out.write_all(toml::to_string_pretty(&app)?.as_bytes())?;
     Ok(file.display().to_string())
 }
+pub fn policy(id: &str, access: Access, value: &str) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut app = load(id)?;
+    app.access = access;
+    app.clients = if access == Access::Vpn && value.trim() != "*" {
+        Some(value.split(',').map(|s| s.trim().to_owned()).collect())
+    } else {
+        None
+    };
+    app.validate(id)?;
+    let file = draft(id)?;
+    let tmp = file.with_extension("tmp");
+    let mut out = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    out.write_all(toml::to_string_pretty(&app)?.as_bytes())?;
+    fs::rename(tmp, file)?;
+    Ok(())
+}
 pub fn local() -> Vec<String> {
     fn names(p: &Path) -> Vec<String> {
         fs::read_dir(p)
