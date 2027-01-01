@@ -13,6 +13,11 @@ pub enum Access {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct App {
+    #[serde(default)]
+    pub static_site: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<String>,
+    pub data_path: Option<String>,
     pub image: String,
     pub port: u16,
     pub hostname: String,
@@ -125,6 +130,19 @@ impl App {
                     .all(|c| c.is_ascii_alphanumeric() || b"/-_.%".contains(&c)),
             "Invalid health path",
         )?;
+        check(
+            !self.static_site
+                || (self.image == super::starters::WEB
+                    && self.port == 8080
+                    && self.data_path.is_none()),
+            "Use the static starter image and port",
+        )?;
+        if let Some(p) = &self.data_path {
+            check(
+                self.replicas == 1 && matches!(p.as_str(), "/data" | "/app/data" | "/var/lib/app"),
+                "Choose /data, /app/data or /var/lib/app with one replica",
+            )?;
+        }
         if let Some(peers) = &self.clients {
             check(
                 self.access == Access::Vpn
@@ -222,6 +240,12 @@ impl Revision {
             env.insert(format!("{k}_FILE"), format!("/run/secrets/{k}"));
             mounts.push(format!("{ROOT}/secrets/{s}:/run/secrets/{k}:ro"));
         }
+        if let Some(key) = &self.app.snapshot {
+            mounts.push(format!("{ROOT}/sites/{key}:/usr/share/nginx/html:ro"));
+        }
+        if let Some(p) = &self.app.data_path {
+            mounts.push(format!("storage:{p}"));
+        }
         for i in 0..self.app.replicas {
             services.insert(format!("web{i}"),serde_json::json!({
                 "image":self.digest,"container_name":format!("{}_{}",self.project(id),i),
@@ -232,6 +256,11 @@ impl Revision {
                 "logging":{"driver":"json-file","options":{"max-size":"2m","max-file":"2"}}
             }));
         }
-        serde_json::json!({"version":"2.4","services":services,"networks":{"backend":{"external":{"name":Self::network(id)}}}})
+        let mut spec = serde_json::json!({"version":"2.4","services":services,"networks":{"backend":{"external":{"name":Self::network(id)}}}});
+        if self.app.data_path.is_some() {
+            spec["volumes"] =
+                serde_json::json!({"storage":{"external":{"name":format!("{}_data",name(id))}}});
+        }
+        spec
     }
 }

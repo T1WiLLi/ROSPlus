@@ -65,7 +65,13 @@ fn available() -> Result<u64> {
         .parse::<u64>()?
         / 1024)
 }
-fn deploy(f: &Fleet, id: &str, manifest: Option<App>, rollback: bool) -> Result<String> {
+fn deploy(
+    f: &Fleet,
+    id: &str,
+    manifest: Option<App>,
+    rollback: bool,
+    files: Option<starters::Site>,
+) -> Result<String> {
     let old = f.get(id);
     let mut r = if rollback {
         let saved = old.ok_or("Unknown app")?;
@@ -78,7 +84,8 @@ fn deploy(f: &Fleet, id: &str, manifest: Option<App>, rollback: bool) -> Result<
         r.app.secrets = current.secrets.clone();
         r
     } else {
-        let app = manifest.ok_or("Missing manifest")?;
+        let mut app = manifest.ok_or("Missing manifest")?;
+        app.snapshot = None;
         app.validate(id)?;
         allocate(f, id, app)?
     };
@@ -97,6 +104,35 @@ fn deploy(f: &Fleet, id: &str, manifest: Option<App>, rollback: bool) -> Result<
         r.digest = pull(&r.app.image)?;
     }
     ensure_network(id, r.subnet)?;
+    if r.app.data_path.is_some() {
+        check(
+            old.is_none_or(|s| s.stopped || s.current.app.data_path.is_none()),
+            "Stop the previous writer before redeploying persistent storage",
+        )?;
+        let vol = format!("{}_data", name(id));
+        run(&[
+            "docker",
+            "volume",
+            "create",
+            "--label",
+            &format!("rosplus.app={id}"),
+            &vol,
+        ])?;
+        check(
+            run(&[
+                "docker",
+                "volume",
+                "inspect",
+                "--format",
+                r#"{{index .Labels "rosplus.app"}}"#,
+                &vol,
+            ])? == id,
+            "Conflicting volume",
+        )?;
+    }
+    if !rollback && r.app.static_site {
+        r.app.snapshot = Some(starters::publish(files.ok_or("Missing site")?)?);
+    }
     let mut next = f.clone();
     next.insert(
         id.into(),
@@ -252,7 +288,7 @@ fn execute(req: Request) -> Result<String> {
         "CREATE TABLE IF NOT EXISTS events(at TEXT,app TEXT,op TEXT,result TEXT,digest TEXT)",
     ])?;
     let result = match op {
-        "deploy" | "rollback" => deploy(&f, id, req.manifest, op == "rollback"),
+        "deploy" | "rollback" => deploy(&f, id, req.manifest, op == "rollback", req.files),
         _ => action(&f, id, op),
     };
     let outcome = if result.is_ok() { "ok" } else { "failed" };
@@ -263,6 +299,21 @@ fn execute(req: Request) -> Result<String> {
         .unwrap_or("")
         .replace('\'', "''");
     run(&["sqlite3","history.db",&format!("INSERT INTO events VALUES(datetime('now'),'{id}','{op}','{outcome}','{digest}'); DELETE FROM events WHERE rowid <= (SELECT max(rowid)-2000 FROM events)")])?;
+    if result.is_ok() && matches!(op, "deploy" | "rollback" | "remove") {
+        if let Ok(live) = serde_json::from_slice::<Fleet>(&fs::read("fleet.json")?) {
+            for item in fs::read_dir("sites").into_iter().flatten().flatten() {
+                let key = item.file_name();
+                if key.as_encoded_bytes().iter().all(u8::is_ascii_digit)
+                    && !live
+                        .values()
+                        .flat_map(|s| std::iter::once(&s.current).chain(s.previous.iter()))
+                        .any(|r| r.app.snapshot.as_deref() == key.to_str())
+                {
+                    let _ = fs::remove_dir_all(item.path());
+                }
+            }
+        }
+    }
     result
 }
 fn read_request() -> Result<String> {
@@ -271,8 +322,8 @@ fn read_request() -> Result<String> {
         libc::umask(0o077);
     }
     let mut buf = vec![];
-    io::stdin().take(300001).read_to_end(&mut buf)?;
-    check(buf.len() <= 300000, "Request too large")?;
+    io::stdin().take(9000001).read_to_end(&mut buf)?;
+    check(buf.len() <= 9000000, "Request too large")?;
     let req = serde_json::from_slice(&buf).map_err(|_| "Invalid request")?;
     fs::create_dir_all(ROOT)?;
     fs::set_permissions(ROOT, fs::Permissions::from_mode(0o700))?;
