@@ -170,9 +170,10 @@ pub fn cli(args: &[&str]) -> Result<()> {
  call("secret",key,data.trim_end_matches(['\r','\n']))?
  }
  [op @ ("plan"|"deploy"|"rollback"|"stop"|"start"|"restart"|"logs"|"stats"|"history"|"info"),id]=>{target(id)?;call(op,id,"")?}
- [op @ ("list"|"status"|"setup"|"sleep"|"wake"|"ca")]=>call(op,"","")?,
+ ["memory-trial","--reboot"]=>call("memory-trial","","")?,
+ [op @ ("list"|"status"|"setup"|"sleep"|"wake"|"ca"|"memory-confirm"|"memory-cancel")]=>call(op,"","")?,
  ["remove",id,"--confirm"]=>{target(id)?;call("remove",id,"")?}
- []|["help"|"--help"]=>String::from("rsp app setup | status | sleep | wake | ca | list\nrsp app init PROJECT/ENV/APP IMAGE PORT\nrsp app edit|plan|deploy|info|logs|stats|history|stop|start|restart|rollback PROJECT/ENV/APP\nrsp app remove PROJECT/ENV/APP --confirm\nrsp app secret PROJECT/ENV/KEY < FILE"),
+ []|["help"|"--help"]=>String::from("rsp app setup | status | sleep | wake | ca | list\nrsp app memory-trial --reboot | memory-confirm | memory-cancel\nrsp app init PROJECT/ENV/APP IMAGE PORT\nrsp app edit|plan|deploy|info|logs|stats|history|stop|start|restart|rollback PROJECT/ENV/APP\nrsp app remove PROJECT/ENV/APP --confirm\nrsp app secret PROJECT/ENV/KEY < FILE"),
  _=>return Err("rsp app --help".into()),
  };
     println!("{text}");
