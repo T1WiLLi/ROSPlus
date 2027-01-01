@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::ui;
 use ratatui::widgets::{Paragraph, Wrap};
 const MUTED: Color = Color::Rgb(177, 183, 210);
 const GREEN: Color = Color::Rgb(166, 227, 161);
@@ -97,7 +98,7 @@ impl Updates {
                     .bold(),
                 row(1),
             );
-            self.buttons.push((row(1), 1));
+            self.buttons.register(row(1), 1);
             let area = Rect::new(r.x + 1, r.y + 2, r.width - 2, r.height - 2);
             let height = report.height(area, 1);
             report.draw_inline(f, Rect { height, ..area });
@@ -107,22 +108,39 @@ impl Updates {
             );
             return;
         }
-        let wide = r.height >= 9;
+        let wide = r.height >= 9 && r.width >= 32;
         let count = self.actions().len() as u16;
-        let top = r.height - count;
+        let spread = wide && self.job.is_none() && r.height >= 11;
+        let top = r.height - count * if spread { 2 } else { 1 };
         if wide {
+            let head = Rect::new(r.x + 1, r.y, r.width - 2, 1);
+            let [brand, version] = ui::flex(head, [Constraint::Fill(1), Constraint::Length(15)], 0);
             f.render_widget(
-                Paragraph::new(format!(
-                    "ROSPlus  v{}    ·    {}",
-                    env!("CARGO_PKG_VERSION"),
-                    tr("upgrade.installed")
-                ))
-                .fg(MUTED),
-                row(0),
+                Paragraph::new(format!(" ◈  ROSPlus   ·   {}", tr("upgrade.installed")))
+                    .fg(crate::core::preferences::TEXT)
+                    .bg(ui::CARD)
+                    .bold(),
+                brand,
+            );
+            f.render_widget(
+                Paragraph::new(format!("v{} ", env!("CARGO_PKG_VERSION")))
+                    .right_aligned()
+                    .fg(accent())
+                    .bg(ui::CARD),
+                version,
             );
         }
         let y = if wide { 2 } else { 0 };
-        f.render_widget(Paragraph::new(title).bold().fg(color), row(y));
+        let icon = match self.state {
+            State::Error(_) => "!",
+            State::Done | State::Current => "✓",
+            State::Pending => "◷",
+            _ => "⇩",
+        };
+        f.render_widget(
+            Paragraph::new(format!("{icon}  {title}")).bold().fg(color),
+            row(y),
+        );
         if self.job.is_some() {
             self.progress.draw(f, row(y + 1));
             f.render_widget(
@@ -144,18 +162,9 @@ impl Updates {
                 1 => tr("upgrade.refresh"),
                 _ => tr("upgrade.advanced"),
             };
-            let rect = row(top + j as u16);
-            let selected = self.selected == index;
-            let p = Paragraph::new(format!("{}  {label}", if selected { "›" } else { " " })).bold();
-            f.render_widget(
-                if selected {
-                    p.bg(accent()).fg(Color::Black)
-                } else {
-                    p.fg(MUTED)
-                },
-                rect,
-            );
-            self.buttons.push((rect, index));
+            let rect = row(top + j as u16 * if spread { 2 } else { 1 });
+            self.buttons
+                .button(f, rect, index, label, self.selected == index);
         }
     }
 }

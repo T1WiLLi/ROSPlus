@@ -1,4 +1,9 @@
 {
+  "ui.logHint": " / Filtrer    R Actualiser    PgUp / PgDn",
+  "ui.jump": "Revenir au direct",
+  "ui.history": "Historique",
+  "ui.open": "Ouvrir",
+  "ui.launcher": "Rechercher une application",
   "ui.previous": "Précédent",
   "ui.next": "Suivant",
   "ui.parent": "Dossier parent",
