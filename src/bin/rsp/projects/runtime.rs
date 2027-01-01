@@ -195,8 +195,8 @@ fn action(f: &Fleet, id: &str, op: &str) -> Result<String> {
     }
     Ok(format!("{id} • {op} OK"))
 }
-fn execute(req: Request) -> Result<String> {
-    let op = req.op.as_str();
+fn execute(mut req: Request) -> Result<String> {
+    let mut op = req.op.as_str();
     let id = &req.id;
     let f: Fleet = if Path::new("fleet.json").exists() {
         serde_json::from_slice(&fs::read("fleet.json")?)?
@@ -238,7 +238,13 @@ fn execute(req: Request) -> Result<String> {
                         "{k}  {:?}  {}  {}",
                         v.current.app.access,
                         v.current.app.hostname,
-                        if v.stopped { "Stopped" } else { "Enabled" }
+                        if v.stopped {
+                            "Stopped"
+                        } else if delivery::watching(k) {
+                            "Auto ↻"
+                        } else {
+                            "Enabled"
+                        }
                     )
                 })
                 .collect::<Vec<_>>()
@@ -246,6 +252,28 @@ fn execute(req: Request) -> Result<String> {
         }
         "ca" => return Ok(fs::read_to_string("ca.crt")?),
         _ => target(id)?,
+    }
+    if matches!(op, "watch" | "unwatch" | "refresh") {
+        let live = f.get(id).ok_or("Deploy first")?;
+        if op == "unwatch" {
+            return delivery::watch(id, false);
+        }
+        let app = &live.current.app;
+        check(
+            !app.static_site && app.data_path.is_none() && !app.image.contains('@'),
+            "Use a stateless image tag",
+        )?;
+        if op == "watch" {
+            return delivery::watch(id, true);
+        }
+        if !delivery::watching(id) || live.stopped || pull(&app.image)? == live.current.digest {
+            return Ok("Unchanged".into());
+        }
+        req.manifest = Some(app.clone());
+        op = "deploy";
+    }
+    if matches!(op, "rollback" | "remove") || (req.op == "deploy" && delivery::watching(id)) {
+        delivery::watch(id, false)?;
     }
     if op == "secret" {
         let v = req.secret.ok_or("Missing value")?;
@@ -316,15 +344,35 @@ fn execute(req: Request) -> Result<String> {
     }
     result
 }
-fn read_request() -> Result<String> {
+pub fn refresh(id: &str) -> bool {
+    match read_request(Some(id)) {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("{e}");
+            false
+        }
+    }
+}
+fn read_request(auto: Option<&str>) -> Result<String> {
     check(unsafe { libc::geteuid() } == 0, "Owner helper only")?;
     unsafe {
         libc::umask(0o077);
     }
-    let mut buf = vec![];
-    io::stdin().take(9000001).read_to_end(&mut buf)?;
-    check(buf.len() <= 9000000, "Request too large")?;
-    let req = serde_json::from_slice(&buf).map_err(|_| "Invalid request")?;
+    let req = if let Some(id) = auto {
+        target(id)?;
+        Request {
+            op: "refresh".into(),
+            id: id.into(),
+            manifest: None,
+            secret: None,
+            files: None,
+        }
+    } else {
+        let mut buf = vec![];
+        io::stdin().take(9000001).read_to_end(&mut buf)?;
+        check(buf.len() <= 9000000, "Request too large")?;
+        serde_json::from_slice(&buf).map_err(|_| "Invalid request")?
+    };
     fs::create_dir_all(ROOT)?;
     fs::set_permissions(ROOT, fs::Permissions::from_mode(0o700))?;
     std::env::set_current_dir(ROOT)?;
@@ -333,7 +381,7 @@ fn read_request() -> Result<String> {
     execute(req)
 }
 pub fn helper() -> bool {
-    match read_request() {
+    match read_request(None) {
         Ok(text) => {
             println!("{text}");
             true

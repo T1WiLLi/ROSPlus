@@ -109,6 +109,10 @@ fn dispatch() -> io::Result<bool> {
         return Err(op.command().exec());
     }
     match a.as_slice() {
+        ["--project-refresh", id] => return Ok(projects::refresh(id)),
+        ["--project-console", id] => {
+            return Ok(projects::delivery::shell(&id.replace('.', "/")).is_ok())
+        }
         ["--project-helper"] => return Ok(projects::helper()),
         ["app", args @ ..] => {
             return match projects::cli(args) {

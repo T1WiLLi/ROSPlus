@@ -1,11 +1,12 @@
 //! Deployment boundary shared by the desktop and terminal.
+pub mod delivery;
 mod engine;
 pub mod model;
 mod proxy;
 mod runtime;
 pub mod starters;
 use model::*;
-pub use runtime::helper;
+pub use runtime::{helper, refresh};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -31,7 +32,7 @@ pub fn draft(id: &str) -> Result<PathBuf> {
             .with_extension("toml"),
     )
 }
-fn load(id: &str) -> Result<App> {
+pub fn load(id: &str) -> Result<App> {
     let file = fs::File::open(draft(id)?)?;
     check(file.metadata()?.len() <= 65536, "Manifest too large")?;
     let mut text = String::new();
@@ -39,8 +40,7 @@ fn load(id: &str) -> Result<App> {
     App::parse(id, &text)
 }
 fn create(id: &str, image: &str, port: &str, site: bool) -> Result<String> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = draft(id)?;
+    target(id)?;
     let mut app = App::parse(
         id,
         &format!(
@@ -51,6 +51,11 @@ fn create(id: &str, image: &str, port: &str, site: bool) -> Result<String> {
         ),
     )?;
     app.static_site = site;
+    save_new(id, &app)
+}
+fn save_new(id: &str, app: &App) -> Result<String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = draft(id)?;
     fs::create_dir_all(file.parent().unwrap())?;
     let mut out = fs::OpenOptions::new()
         .mode(0o600)
@@ -170,6 +175,9 @@ pub fn call(op: &str, id: &str, extra: &str) -> Result<String> {
 pub fn cli(args: &[&str]) -> Result<()> {
     let text=match args{
  [kind @ ("static"|"echo"),id]=>starters::starter(kind,id)?,
+ ["console",id]=>{target(id)?;check(delivery::console(id).status()?.success(),"Console unavailable")?;return Ok(())}
+ ["github",id,repo,port]=>delivery::github(id,repo,port)?,
+ ["import",scope,path]=>delivery::import(scope,path)?,
  ["init",id,image,port]=>call("init",id,&format!("{image} {port}"))?,
  ["edit",id]=>{check(Command::new("/usr/bin/nano").arg(draft(id)?).status()?.success(),"Editor failed")?;return Ok(())}
  ["secret",key]=>{
@@ -178,11 +186,11 @@ pub fn cli(args: &[&str]) -> Result<()> {
  let mut data=String::new();io::stdin().take(8193).read_to_string(&mut data)?;
  call("secret",key,data.trim_end_matches(['\r','\n']))?
  }
- [op @ ("plan"|"deploy"|"rollback"|"stop"|"start"|"restart"|"logs"|"stats"|"history"|"info"),id]=>{target(id)?;call(op,id,"")?}
+ [op @ ("watch"|"unwatch"|"plan"|"deploy"|"rollback"|"stop"|"start"|"restart"|"logs"|"stats"|"history"|"info"),id]=>{target(id)?;call(op,id,"")?}
  ["memory-trial","--reboot"]=>call("memory-trial","","")?,
  [op @ ("list"|"status"|"setup"|"sleep"|"wake"|"ca"|"memory-confirm"|"memory-cancel")]=>call(op,"","")?,
  ["remove",id,"--confirm"]=>{target(id)?;call("remove",id,"")?}
- []|["help"|"--help"]=>String::from("rsp app setup | status | sleep | wake | ca | list\nrsp app memory-trial --reboot | memory-confirm | memory-cancel\nrsp app static|echo PROJECT[/ENV/APP]\nrsp app init PROJECT/ENV/APP IMAGE PORT\nrsp app edit|plan|deploy|info|logs|stats|history|stop|start|restart|rollback PROJECT/ENV/APP\nrsp app remove PROJECT/ENV/APP --confirm\nrsp app secret PROJECT/ENV/KEY < FILE"),
+ []|["help"|"--help"]=>String::from("rsp app setup | status | sleep | wake | ca | list\nrsp app memory-trial --reboot | memory-confirm | memory-cancel\nrsp app static|echo PROJECT[/ENV/APP]\nrsp app github PROJECT/ENV/APP OWNER/REPO PORT\nrsp app import PROJECT/ENV compose.json\nrsp app console|watch|unwatch PROJECT/ENV/APP\nrsp app init PROJECT/ENV/APP IMAGE PORT\nrsp app edit|plan|deploy|info|logs|stats|history|stop|start|restart|rollback PROJECT/ENV/APP\nrsp app remove PROJECT/ENV/APP --confirm\nrsp app secret PROJECT/ENV/KEY < FILE"),
  _=>return Err("rsp app --help".into()),
  };
     println!("{text}");
