@@ -1,4 +1,9 @@
 {
+  "ui.starter.static": "Site statique",
+  "ui.starter.page": "Modifier index.html",
+  "ui.starter.echo": "Service HTTP de test",
+  "ui.starter.id": "Nom du projet ou projet/env/app",
+  "ui.starter.quick": "Création rapide • VPN",
   "ui.grid": " ← ↑ ↓ →  Choisir     Entrée  Ouvrir     Échap  Retour",
   "ui.logHint": " / Filtrer    R Actualiser    PgUp / PgDn",
   "ui.jump": "Revenir au direct",
