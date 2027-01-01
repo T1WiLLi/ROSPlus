@@ -1,4 +1,9 @@
 {
+  "tools.doctor": "Vérifier RAM, disque, réseau et services en échec.",
+  "tools.logs": "Avertissements et erreurs récents.",
+  "tools.repair": "Relancer les services réseau et SSH en échec.",
+  "tools.reboot": "Couper SSH et redémarrer le serveur.",
+  "tools.off": "Éteindre. Redémarrage physique nécessaire.",
   "panel.boot": "Au démarrage",
   "panel.key": "Clé SSH",
   "panel.yes": "Oui",

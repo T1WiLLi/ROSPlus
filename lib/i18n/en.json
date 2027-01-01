@@ -1,4 +1,9 @@
 {
+  "tools.doctor": "Inspect RAM, storage, network and failed units.",
+  "tools.logs": "Recent system warnings and errors.",
+  "tools.repair": "Restart failed network and SSH services.",
+  "tools.reboot": "Disconnect SSH and reboot the server.",
+  "tools.off": "Power off. Requires physical access to restart.",
   "panel.boot": "Start at boot",
   "panel.key": "SSH key",
   "panel.yes": "Yes",

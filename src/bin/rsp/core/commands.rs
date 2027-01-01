@@ -18,6 +18,16 @@ fn bar(f: &mut Frame, area: Rect, label: &str) {
     f.render_widget(Paragraph::new(label).bg(BAR).fg(accent()).bold(), area)
 }
 
+fn stride(ops: &[Operation], r: Rect) -> usize {
+    if ops == super::operations::MAINTENANCE
+        && r.height as usize >= ops.len() * 2 + 3
+        && r.width >= 42
+    {
+        2
+    } else {
+        1
+    }
+}
 enum Page {
     Menu,
     Confirm,
@@ -130,6 +140,8 @@ impl UiApplication for CommandWindow {
     fn dimensions(&self) -> (u16, u16) {
         match &self.page {
             Page::Result(report) => report.dimensions(),
+            _ if self.ops == super::operations::MAINTENANCE => (62, 15),
+            _ if self.direct => (78, 19),
             _ => (
                 (self
                     .ops
@@ -219,7 +231,7 @@ impl UiApplication for CommandWindow {
                     self.input(if x < r.width / 2 { PageUp } else { PageDown })
                 }
                 Page::Menu if y >= 2 && y < r.height - 1 => {
-                    let i = self.first + y as usize - 2;
+                    let i = self.first + (y as usize - 2) / stride(self.ops, r);
                     if i < self.ops.len() {
                         self.selected = i;
                         self.activate()
@@ -240,7 +252,8 @@ impl UiApplication for CommandWindow {
             Page::Menu => {
                 bar(f, row(r, 0), self.label());
                 f.render_widget(Paragraph::new(tr("common.enter_open")), row(r, 1));
-                let page = (r.height - 3) as usize;
+                let step = stride(self.ops, r);
+                let page = (r.height - 3) as usize / step;
                 self.first = self
                     .first
                     .min(self.selected)
@@ -248,10 +261,14 @@ impl UiApplication for CommandWindow {
                 for (i, item) in self.ops.iter().enumerate().skip(self.first).take(page) {
                     let mut line = Paragraph::new(format!(
                         " {}  {}",
-                        if item.needs_confirmation() {
-                            "!"
-                        } else {
-                            "›"
+                        match item {
+                            Operation::Doctor => "◉",
+                            Operation::Logs => "≡",
+                            Operation::Repair => "✚",
+                            Operation::Reboot => "↻",
+                            Operation::Poweroff => "⏻",
+                            _ if item.needs_confirmation() => "!",
+                            _ => "›",
                         },
                         item.label()
                     ));
@@ -261,7 +278,23 @@ impl UiApplication for CommandWindow {
                     if item.needs_confirmation() {
                         line = line.fg(WARN)
                     }
-                    f.render_widget(line, row(r, 2 + (i - self.first) as u16));
+                    let y = 2 + ((i - self.first) * step) as u16;
+                    f.render_widget(line, row(r, y));
+                    if step == 2 {
+                        let key = match item {
+                            Operation::Doctor => "tools.doctor",
+                            Operation::Logs => "tools.logs",
+                            Operation::Repair => "tools.repair",
+                            Operation::Reboot => "tools.reboot",
+                            _ => "tools.off",
+                        };
+                        let mut note = Paragraph::new(format!("    {}", tr(key)))
+                            .fg(super::preferences::MUTED);
+                        if i == self.selected {
+                            note = note.bg(BAR);
+                        }
+                        f.render_widget(note, row(r, y + 1));
+                    }
                 }
                 bar(
                     f,
@@ -273,6 +306,10 @@ impl UiApplication for CommandWindow {
             Page::Running(_) => {
                 bar(f, row(r, 0), &format!(" {}…", op.label()));
                 self.progress.draw(f, row(r, 2));
+                f.render_widget(
+                    Paragraph::new(tr("jobs.hint")).fg(super::preferences::MUTED),
+                    footer,
+                );
             }
             Page::Result(report) => {
                 let (title, hint) = if self.direct {
