@@ -19,6 +19,7 @@ impl Model for Projects {
     }
     fn section(op: &str) -> usize {
         match op {
+            "budget" | "domain" | "variable" | "reference" | "storage" => 2,
             "deploy" | "history" | "rollback" | "watch" | "unwatch" | "remove" => 1,
             "edit" | "page" | "peers" | "vpn" | "internal" | "public" | "lan" | "cloud-dns" => 2,
             _ => 0,
@@ -40,6 +41,11 @@ impl Model for Projects {
         } else {
             vec![
                 Action("plan", "projects.plan"),
+                Action("budget", "draft.budget"),
+                Action("domain", "draft.domain"),
+                Action("variable", "draft.variable"),
+                Action("reference", "draft.reference"),
+                Action("storage", "draft.storage"),
                 Action("edit", "projects.edit"),
                 Action("page", "starter.page"),
                 Action("peers", "projects.peers"),
@@ -86,6 +92,11 @@ impl Model for Projects {
     }
     fn field(op: &str) -> Option<&'static str> {
         match op {
+            "budget" => Some("draft.limits"),
+            "domain" => Some("draft.host"),
+            "variable" => Some("draft.env"),
+            "reference" => Some("draft.key"),
+            "storage" => Some("draft.mount"),
             "static" | "echo" => Some("starter.id"),
             "github" => Some("ship.repo"),
             "import" => Some("ship.file"),
@@ -120,6 +131,9 @@ impl Model for Projects {
     fn run(id: &str, op: &str, value: &str) -> ResultPage {
         let err = |e: Box<dyn std::error::Error>| e.to_string();
         match op {
+            "budget" | "domain" | "variable" | "reference" | "storage" => {
+                projects::configure(id, op, value).map_err(err)?
+            }
             "peers" => return crate::core::security::execute("status", ""),
             "list" => {
                 let state = projects::call("status", "", "")
@@ -195,12 +209,42 @@ impl Model for Projects {
                         .unwrap_or_else(|| tr("projects.help").into());
                     let mut card = Card::new(
                         &id,
-                        "◇",
+                        if live.is_some() { "●" } else { "◇" },
                         &id,
                         &badge,
                         &detail,
                         if live.is_some() { MINT } else { MUTED },
                     );
+                    if inventory.is_ok() && live.is_none() {
+                        card.hidden.extend([
+                            "logs",
+                            "stats",
+                            "info",
+                            "stop",
+                            "restart",
+                            "start",
+                            "console",
+                            "remove",
+                            "rollback",
+                            "watch",
+                            "unwatch",
+                            "cloud-dns",
+                        ]);
+                    } else if let Some(state) = live {
+                        card.hidden.push(if state.contains("Auto ↻") {
+                            "watch"
+                        } else {
+                            "unwatch"
+                        });
+                        if !state.starts_with("Public ") {
+                            card.hidden.push("cloud-dns")
+                        }
+                        if state.ends_with("Stopped") {
+                            card.hidden.extend(["stop", "restart", "console", "stats"])
+                        } else {
+                            card.hidden.push("start")
+                        }
+                    }
                     if !draft.is_some_and(|a| a.static_site) {
                         card.hidden.push("page");
                     }

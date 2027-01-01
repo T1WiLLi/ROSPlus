@@ -68,7 +68,6 @@ fn save_new(id: &str, app: &App) -> Result<String> {
     Ok(file.display().to_string())
 }
 pub fn policy(id: &str, access: Access, value: &str) -> Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
     let mut app = load(id)?;
     app.access = access;
     app.lan_ip = if access == Access::Lan {
@@ -82,6 +81,12 @@ pub fn policy(id: &str, access: Access, value: &str) -> Result<()> {
         None
     };
     app.validate(id)?;
+    save_draft(id, &app)
+}
+fn save_draft(id: &str, app: &App) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let text = toml::to_string_pretty(app)?;
+    check(text.len() <= 65536, "Manifest too large")?;
     let file = draft(id)?;
     let tmp = file.with_extension("tmp");
     let mut out = fs::OpenOptions::new()
@@ -89,9 +94,37 @@ pub fn policy(id: &str, access: Access, value: &str) -> Result<()> {
         .write(true)
         .mode(0o600)
         .open(&tmp)?;
-    out.write_all(toml::to_string_pretty(&app)?.as_bytes())?;
+    out.write_all(text.as_bytes())?;
     fs::rename(tmp, file)?;
     Ok(())
+}
+pub fn configure(id: &str, op: &str, input: &str) -> Result<()> {
+    let mut app = load(id)?;
+    match op {
+        "budget" => {
+            let v: Vec<_> = input.split_whitespace().collect();
+            let [memory, cpu, count] = v.as_slice() else {
+                return Err("Expected MiB CPU replicas".into());
+            };
+            app.memory_mib = memory.parse()?;
+            app.cpu = cpu.parse()?;
+            app.replicas = count.parse()?;
+        }
+        "domain" => app.hostname = input.trim().to_ascii_lowercase(),
+        "storage" => app.data_path = (input != "off").then(|| input.to_owned()),
+        "variable" => {
+            let (key, value) = input.split_once('=').ok_or("Expected KEY=value")?;
+            app.env.insert(key.into(), value.into());
+        }
+        "reference" => {
+            let (key, value) = input.split_once('=').ok_or("Expected KEY=secret-name")?;
+            app.secrets
+                .insert(key.into(), format!("{}/{value}", scope(id)));
+        }
+        _ => return Err("Unknown setting".into()),
+    }
+    app.validate(id)?;
+    save_draft(id, &app)
 }
 pub fn local() -> Vec<String> {
     fn names(p: &Path) -> Vec<String> {

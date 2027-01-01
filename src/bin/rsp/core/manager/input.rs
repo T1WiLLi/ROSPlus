@@ -17,6 +17,7 @@ impl<M: Model> Manager<M> {
                         .is_some_and(|id| M::direct(id).is_some())
                     {
                         self.reset();
+                        self.run("list");
                     }
                 }
                 Char('r') => {
@@ -39,7 +40,15 @@ impl<M: Model> Manager<M> {
                     self.repeat = None;
                     text.clear();
                     self.action = None;
-                    self.filter = false
+                    self.filter = false;
+                    if field
+                        && self
+                            .target
+                            .as_deref()
+                            .is_some_and(|id| M::direct(id).is_some())
+                    {
+                        self.reset();
+                    }
                 }
                 Enter => {
                     if field {

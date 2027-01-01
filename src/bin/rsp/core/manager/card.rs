@@ -78,6 +78,7 @@ impl<M: Model> Manager<M> {
         let notice = std::mem::take(&mut self.list.notice);
         let old = self.selected_card().map(|c| c.id.clone());
         let index = self.list.idx;
+        self.section = 0;
         self.rows = rows;
         self.search();
         self.list.idx = self
