@@ -168,7 +168,19 @@ fn execute(req: Request) -> Result<String> {
         Fleet::new()
     };
     match op {
-        "setup" | "wake" => return engine(op),
+        "setup" | "wake" => {
+            check(
+                fs::read_to_string("/proc/sys/kernel/osrelease")?
+                    .trim()
+                    .ends_with("-rsp060"),
+                "Install the 0.6.0 Docker kernel first",
+            )?;
+            return engine(op);
+        }
+        "memory-trial" | "memory-confirm" | "memory-cancel" => {
+            check(f.values().all(|s| s.stopped), "Stop applications first")?;
+            return engine::run(&["bash", "/etc/rosplus/config/limits.sh", op]);
+        }
         "sleep" => {
             check(f.values().all(|s| s.stopped), "Stop apps first")?;
             return engine(op);
@@ -212,6 +224,11 @@ fn execute(req: Request) -> Result<String> {
         return Ok("Secret saved. Redeploy consumers.".into());
     }
     check(Path::new("installed").exists(), "Run rsp app setup")?;
+    if matches!(op, "deploy" | "start" | "restart" | "rollback") {
+        let controllers = fs::read_to_string("/sys/fs/cgroup/cgroup.controllers")?;
+        check(["cpu","memory","pids"].iter().all(|c|controllers.split_whitespace().any(|v|v==*c)),
+            "Missing resource controllers. On 0.6.0 use rsp app memory-trial --reboot and then rsp app memory-confirm")?;
+    }
     if op == "history" {
         return run(&[
             "sqlite3",

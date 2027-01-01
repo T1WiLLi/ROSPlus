@@ -3,7 +3,7 @@ pub fn run(args: &[&str]) -> Result<String> {
     let out = Command::new("/usr/bin/timeout")
         .arg("-k")
         .arg("5")
-        .arg(if args[0] == "bash" { "900" } else { "240" })
+        .arg(if args[0] == "bash" { "3600" } else { "240" })
         .args(args)
         .output()?;
     if !out.status.success() {

@@ -25,7 +25,7 @@ gpu_mem=32
 disable_splash=1
 dtparam=audio=off
 EOF
-echo 'root=PARTUUID=52534f53-02 rootfstype=ext4 rootwait rw console=tty1 net.ifnames=0 cma=8M quiet' >boot/cmdline.txt
+echo 'root=PARTUUID=52534f53-02 rootfstype=ext4 rootwait rw console=tty1 net.ifnames=0 cma=8M quiet cgroup_enable=memory' >boot/cmdline.txt
 cat >"$r/etc/fstab" <<'EOF'
 PARTUUID=52534f53-02 / ext4 defaults,noatime 0 1
 PARTUUID=52534f53-01 /boot/firmware vfat defaults,umask=0077 0 2
