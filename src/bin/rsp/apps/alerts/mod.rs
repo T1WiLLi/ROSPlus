@@ -38,50 +38,69 @@ impl Model for Alerts {
         if verb == "list" {
             let active = running() && c.enabled;
             let mut v = vec![
-                Item(
-                    "url".into(),
-                    format!(
-                        "  {}   {}",
-                        label("url"),
-                        if c.url.is_empty() {
-                            "—"
-                        } else {
-                            "••••••••"
-                        }
-                    ),
+                Card::new(
+                    "toggle",
+                    "◉",
+                    label("toggle"),
+                    tr(if active {
+                        "shield.on"
+                    } else if c.enabled {
+                        "shield.timer"
+                    } else {
+                        "shield.off"
+                    }),
+                    tr("alerts.header"),
+                    if active { MINT } else { MUTED },
+                ),
+                Card::new(
+                    "url",
+                    "↗",
+                    label("url"),
+                    tr(if c.url.is_empty() {
+                        "panel.missing"
+                    } else {
+                        "panel.hidden"
+                    }),
+                    tr("alerts.paste"),
                     TEXT,
                 ),
-                Item(
-                    "toggle".into(),
-                    format!(
-                        "  {}   {}",
-                        label("toggle"),
-                        if active {
-                            "● ON"
-                        } else if c.enabled {
-                            "!"
-                        } else {
-                            "○ OFF"
-                        }
-                    ),
-                    if active { MINT } else { PINK },
-                ),
-                Item("test".into(), format!("  › {}", label("test")), accent()),
+                Card::new("test", "▶", label("test"), "POST", "Webhook", accent()),
             ];
             for (i, id) in NAMES.iter().enumerate() {
                 let missing = i >= 4 && !installed();
-                v.push(Item(
-                    id.to_string(),
+                let n = c.limits[i];
+                let state = if missing {
+                    tr("mgr.locked").to_owned()
+                } else if n == 0 {
+                    tr("shield.off").into()
+                } else {
                     format!(
-                        "  {:<33} {:>5}  {}",
-                        label(id),
-                        c.limits[i],
-                        if missing { tr("mgr.locked") } else { "" }
-                    ),
-                    if missing { MUTED } else { TEXT },
+                        "{}    {n} {}",
+                        tr("panel.limit"),
+                        ["%", "MiB", "%", "Mbit/s", "/ 5 min", "/ 5 min"][i]
+                    )
+                };
+                let detail = if matches!(i, 0 | 2) {
+                    let fill = (n.min(100) / 5) as usize;
+                    format!(
+                        "{}{}   {n}%\n{}",
+                        "━".repeat(fill),
+                        "─".repeat(20 - fill),
+                        tr("alerts.header")
+                    )
+                } else {
+                    tr("alerts.header").into()
+                };
+                v.push(Card::new(
+                    id,
+                    ["▥", "▤", "◫", "⇅", "◆", "↻"][i],
+                    label(id),
+                    &state,
+                    &detail,
+                    if missing || n == 0 { MUTED } else { MINT },
                 ));
             }
-            return Ok(Page::Rows(v));
+            return Ok(Page::Cards(v));
         }
         match verb {
             "url"

@@ -83,20 +83,62 @@ impl Model for Projects {
         match op {
             "peers" => return crate::core::security::execute("status", ""),
             "list" => {
+                let state = projects::call("status", "", "")
+                    .unwrap_or_else(|_| tr("shield.unknown").into());
+                let inventory = projects::call("list", "", "");
                 let mut rows = vec![
-                    Item(
-                        "Docker".into(),
-                        format!("  ▦  {}", tr("projects.engine")),
-                        MINT,
+                    Card::new(
+                        "Docker",
+                        "▦",
+                        tr("projects.engine"),
+                        &state,
+                        tr("panel.docker"),
+                        if state == "Docker active" {
+                            MINT
+                        } else {
+                            MUTED
+                        },
                     ),
-                    Item("+".into(), format!("  +  {}", tr("projects.new")), TEXT),
+                    Card::new(
+                        "+",
+                        "+",
+                        tr("projects.new"),
+                        "VPN",
+                        tr("projects.init"),
+                        accent(),
+                    ),
                 ];
-                rows.extend(
-                    projects::local()
-                        .into_iter()
-                        .map(|id| Item(id.clone(), format!("  ›  {id}"), TEXT)),
-                );
-                return Ok(Page::Rows(rows));
+                let mut ids = projects::local();
+                if let Ok(lines) = &inventory {
+                    for entry in lines.lines().filter_map(|s| s.split_whitespace().next()) {
+                        if projects::model::target(entry).is_ok() && !ids.iter().any(|s| s == entry)
+                        {
+                            ids.push(entry.into())
+                        }
+                    }
+                }
+                ids.sort();
+                for id in ids {
+                    let live = inventory.as_ref().ok().and_then(|lines| {
+                        lines
+                            .lines()
+                            .find_map(|s| s.strip_prefix(&id)?.strip_prefix("  "))
+                    });
+                    let badge = match live {
+                        Some(v) => format!("{}  ·  {v}", tr("panel.live")),
+                        None if inventory.is_err() => tr("shield.unknown").into(),
+                        None => tr("panel.draft").into(),
+                    };
+                    rows.push(Card::new(
+                        &id,
+                        "◇",
+                        &id,
+                        &badge,
+                        tr("projects.help"),
+                        if live.is_some() { MINT } else { MUTED },
+                    ));
+                }
+                return Ok(Page::Cards(rows));
             }
             "init" | "secret" => {
                 let (key, data) = value

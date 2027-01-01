@@ -60,6 +60,24 @@ fn rows(files: &str, units: &str) -> Vec<Item> {
 impl Model for Services {
     const TITLE: &'static str = "app.services";
     const HEADER: &'static str = "svc.header";
+    fn card(Item(id, line, tone): Item) -> Card {
+        let mut fields = line.split_whitespace();
+        let state = fields.next().unwrap_or("—");
+        let boot = fields.next().unwrap_or("—");
+        Card::new(
+            &id,
+            match state {
+                "active" => "●",
+                "failed" => "!",
+                "inactive" => "○",
+                _ => "·",
+            },
+            id.trim_end_matches(".service"),
+            state,
+            &format!("{}  ·  {boot}\n{id}", tr("panel.boot")),
+            tone,
+        )
+    }
     fn actions(id: &str) -> Vec<Action> {
         let mut a = vec![Action("info", "mgr.info"), Action("logs", "common.logs")];
         if matches!(

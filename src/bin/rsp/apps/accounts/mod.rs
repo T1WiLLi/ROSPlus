@@ -61,14 +61,20 @@ fn owner() -> bool {
 fn rows() -> ResultPage {
     let mut items = vec![];
     if owner() {
-        items.push(Item(
-            "+member".into(),
-            format!(" +  {}", tr("acct.add")),
+        items.push(Card::new(
+            "+member",
+            "+",
+            tr("acct.add"),
+            tr("acct.member"),
+            tr("acct.login"),
             accent(),
         ));
-        items.push(Item(
-            "+agent".into(),
-            format!(" +  {}", tr("acct.create")),
+        items.push(Card::new(
+            "+agent",
+            "+",
+            tr("acct.create"),
+            tr("acct.agent"),
+            tr("acct.name"),
             accent(),
         ));
     }
@@ -88,19 +94,27 @@ fn rows() -> ResultPage {
             "acct.off" => TEXT,
             _ => MINT,
         };
-        let key = if marker(id, "") { "✓" } else { "·" };
-        items.push(Item(
-            id.into(),
-            format!(
-                " {:<28} {:<14} {:<19} {key}  {uid:>5}",
-                safe(id),
-                tr(role(id)),
-                tr(mode)
+        let key = tr(if marker(id, "") {
+            "panel.yes"
+        } else {
+            "panel.no"
+        });
+        let mut card = Card::new(
+            id,
+            if id.starts_with("rsp-") { "⚙" } else { "◉" },
+            &safe(id),
+            tr(role(id)),
+            &format!(
+                "SSH   {}\n{}   {key}    ·    UID {uid}",
+                tr(mode),
+                tr("panel.key")
             ),
             color,
-        ))
+        );
+        card.commands = Some(Accounts::actions(id));
+        items.push(card);
     }
-    Ok(Page::Rows(items))
+    Ok(Page::Cards(items))
 }
 impl Model for Accounts {
     const TITLE: &'static str = "app.accounts";
