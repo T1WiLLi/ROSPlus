@@ -8,13 +8,7 @@ pub struct Service {
     pub stopped: bool,
 }
 pub type Fleet = BTreeMap<String, Service>;
-fn sync(f: &Fleet) -> Result<()> {
-    check(
-        f.values()
-            .all(|s| s.stopped || s.current.app.access == Access::Internal),
-        "Ingress unavailable",
-    )
-}
+use super::proxy::sync;
 fn commit(before: &Fleet, after: &Fleet) -> Result<()> {
     fs::write("next", serde_json::to_vec(after)?)?;
     if let Err(e) = sync(after).and_then(|_| Ok(fs::rename("next", "fleet.json")?)) {
@@ -89,7 +83,7 @@ fn deploy(f: &Fleet, id: &str, manifest: Option<App>, rollback: bool) -> Result<
         allocate(f, id, app)?
     };
     r.app.validate(id)?;
-    check(r.app.access == Access::Internal, "Ingress unavailable")?;
+    super::proxy::preflight(&r.app)?;
     check(
         !f.iter()
             .any(|(k, s)| k != id && s.current.app.hostname == r.app.hostname),

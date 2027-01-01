@@ -1,6 +1,7 @@
 //! Deployment boundary shared by the desktop and terminal.
 mod engine;
 pub mod model;
+mod proxy;
 mod runtime;
 use model::*;
 pub use runtime::helper;
