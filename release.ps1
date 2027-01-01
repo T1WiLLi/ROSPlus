@@ -14,7 +14,7 @@ Copy-Item rsos.example.toml $dir
 [IO.File]::WriteAllText("$dir\COMMIT",$sha+[char]10,[Text.Encoding]::ASCII)
 if ($version -in @('0.5.0','0.6.0')) {
     & .\package-network.ps1 -Directory $dir -Version $version -Key $Key
-} elseif ($version -eq '0.6.1') {
+} elseif ($version -in @('0.6.1','0.6.3')) {
     $patch=Join-Path $dir 'payload'
     if (Test-Path -LiteralPath $patch) {throw 'Unexpected payload directory'}
     try {
