@@ -32,7 +32,9 @@ jobs:
           for f in rsp-admin rsp-manage migration/*.sh; do sh -n "$f"; done
           python3 -c 'import json; a,b=[json.load(open("lib/i18n/"+x+".json")) for x in ("fr","en")]; assert a.keys()==b.keys(),a.keys()^b.keys()'
       - name: Tests
-        run: cargo test --locked
+        run: |
+          bash tests/web-firewall.sh
+          cargo test --locked
       - name: ARM64
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-gnu-gcc

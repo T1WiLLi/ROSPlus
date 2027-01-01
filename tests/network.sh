@@ -56,6 +56,7 @@ net dns-remove demo.example.test
 net peer-remove owner
 net vpn-off
 net firewall-on
+deny net web-on
 deny net confirm
 net cancel
 echo RSP_NETWORK_OK
