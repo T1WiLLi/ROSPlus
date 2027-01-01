@@ -1,9 +1,11 @@
 //! Security settings reuse the same operations as rsp security.
 use crate::core::{manager::*, preferences::*, security};
+mod overview;
 struct Security;
 pub fn launch() -> crate::plugins::Launch {
     crate::core::manager::launch::<Security>()
 }
+#[cfg(test)]
 const SECTIONS: &[(&str, &str)] = &[
     ("status", "security.status"),
     ("vpn", "security.section.vpn"),
@@ -60,9 +62,9 @@ impl Model for Security {
                 Action("lan", "security.lan"),
             ],
             "guard" => vec![
-                Action("guard-on", "security.guard-on"),
+                Action("guard-on", "shield.start"),
                 Action("unblock", "security.unblock"),
-                Action("guard-off", "security.guard-off"),
+                Action("guard-off", "shield.stop"),
             ],
             _ => vec![],
         }
@@ -83,22 +85,7 @@ impl Model for Security {
     }
     fn run(_: &str, op: &str, input: &str) -> ResultPage {
         if op == "list" {
-            return Ok(Page::Rows(
-                SECTIONS
-                    .iter()
-                    .map(|&(id, key)| {
-                        Item(
-                            id.into(),
-                            format!("  ›  {}", tr(key)),
-                            match id {
-                                "status" => MINT,
-                                "audit" => MUTED,
-                                _ => TEXT,
-                            },
-                        )
-                    })
-                    .collect(),
-            ));
+            return overview::load();
         }
         security::execute(op, input)
     }
