@@ -8,6 +8,7 @@ pub enum Access {
     #[default]
     Vpn,
     Public,
+    Lan,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -20,6 +21,7 @@ pub struct App {
     pub data_path: Option<String>,
     pub image: String,
     pub port: u16,
+    pub lan_ip: Option<std::net::Ipv4Addr>,
     pub hostname: String,
     #[serde(default)]
     pub access: Access,
@@ -141,6 +143,16 @@ impl App {
             check(
                 self.replicas == 1 && matches!(p.as_str(), "/data" | "/app/data" | "/var/lib/app"),
                 "Choose /data, /app/data or /var/lib/app with one replica",
+            )?;
+        }
+        if self.access == Access::Lan {
+            check(
+                self.lan_ip.is_some_and(|ip| {
+                    ip.is_private()
+                        && !ip.octets().starts_with(&[10, 77, 0])
+                        && !ip.octets().starts_with(&[10, 201])
+                }),
+                "Enter the server LAN IPv4 address",
             )?;
         }
         if let Some(peers) = &self.clients {

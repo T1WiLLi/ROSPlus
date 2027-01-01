@@ -59,3 +59,20 @@ fn compose_is_private_and_scoped() {
     assert_ne!(r.ip(0), r.ip(1));
     assert_ne!(Revision::network(ID), Revision::network("shop/dev/api"));
 }
+#[test]
+fn private_lan_requires_address_and_single_writer() {
+    let mut app = sample();
+    app.access = Access::Lan;
+    for ip in ["127.0.0.1", "10.77.0.1", "10.201.2.1", "8.8.8.8"] {
+        app.lan_ip = Some(ip.parse().unwrap());
+        assert!(app.validate(ID).is_err())
+    }
+    app.lan_ip = Some("192.168.0.5".parse().unwrap());
+    app.data_path = Some("/data".into());
+    assert!(app.validate(ID).is_ok());
+    app.replicas = 2;
+    assert!(app.validate(ID).is_err());
+    app.replicas = 1;
+    app.data_path = Some("/etc".into());
+    assert!(app.validate(ID).is_err())
+}

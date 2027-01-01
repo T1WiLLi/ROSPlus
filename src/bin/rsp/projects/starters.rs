@@ -119,3 +119,20 @@ fn reject_unsafe_assets() {
     files.insert("large.png".into(), vec![0; 2097152]);
     assert!(validate(&files).is_err())
 }
+pub fn cleanup() -> Result<()> {
+    use super::runtime::Fleet;
+    if let Ok(live) = serde_json::from_slice::<Fleet>(&fs::read("fleet.json")?) {
+        for item in fs::read_dir("sites").into_iter().flatten().flatten() {
+            let key = item.file_name();
+            if key.as_encoded_bytes().iter().all(u8::is_ascii_digit)
+                && !live
+                    .values()
+                    .flat_map(|s| std::iter::once(&s.current).chain(s.previous.iter()))
+                    .any(|r| r.app.snapshot.as_deref() == key.to_str())
+            {
+                let _ = fs::remove_dir_all(item.path());
+            }
+        }
+    }
+    Ok(())
+}

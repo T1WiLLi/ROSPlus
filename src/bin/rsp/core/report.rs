@@ -21,6 +21,11 @@ pub struct Report {
     page: usize,
 }
 impl Report {
+    pub fn replace(&mut self, lines: Vec<String>) {
+        let top = self.top;
+        *self = Self::new(lines);
+        self.top = top;
+    }
     pub fn new(lines: Vec<String>) -> Self {
         let width = lines
             .iter()

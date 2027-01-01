@@ -17,7 +17,7 @@ if [[ -e $state/enabled ]]; then
     source /etc/rosplus/config/vpn.sh
     dns_reload
 fi
-if [[ ! -s app-hosts && $1 != tunnel ]]; then exit 0; fi
+if [[ ! -s app-hosts && ! -s lan-hosts && $1 != tunnel ]]; then exit 0; fi
 if ! id rsp-ingress >/dev/null 2>&1; then
     useradd -r -U -M -s /usr/sbin/nologin rsp-ingress
     touch proxy-user
@@ -31,12 +31,19 @@ if [[ -s app-hosts ]]; then
     wg show rsp0 >/dev/null
     nft list table inet rsp_vpn >/dev/null
     args+=(--entrypoints.vpn.address=10.77.0.1:443)
+fi
+if [[ -s lan-hosts ]]; then
+    read -r lan_ip lan_name <lan-hosts
+    ip -4 -o addr show scope global | awk -v ip="$lan_ip" '$2 ~ /^(eth|en|wl)/ && $4 == ip "/24" {found=1} END{exit !found}'
+    args+=("--entrypoints.lan.address=$lan_ip:8443")
+fi
+if [[ -s app-hosts || -s lan-hosts ]]; then
     if [[ ! -s ca.key ]]; then
         openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
             -subj '/CN=ROSPlus private apps' -addext basicConstraints=critical,CA:TRUE \
             -keyout ca.key -out ca.crt
     fi
-    awk '{print "DNS:" $2}' app-hosts | paste -sd, >names
+    { cat app-hosts; if [[ -s lan-hosts ]]; then cat lan-hosts; fi; } | awk '{print "DNS:" $2}' | paste -sd, >names
     echo "subjectAltName=$(cat names)" >extensions
     echo "extendedKeyUsage=serverAuth" >>extensions
     openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj '/CN=ROSPlus' -keyout vpn.key -out vpn.csr
@@ -70,6 +77,9 @@ systemctl enable --now rsp-ingress
 for attempt in {1..20}; do
     sleep 0.5
     systemctl is-active -q rsp-ingress || continue
+    if [[ -s lan-hosts ]]; then
+        curl -s --cacert ca.crt --max-time 2 --resolve "$lan_name:8443:$lan_ip" "https://$lan_name:8443/" -o /dev/null || continue
+    fi
     if [[ -s app-hosts ]]; then
         host=$(awk 'NR==1 {print $2}' app-hosts)
         curl -s --cacert ca.crt --max-time 2 --resolve "$host:443:10.77.0.1" "https://$host/" -o /dev/null || continue

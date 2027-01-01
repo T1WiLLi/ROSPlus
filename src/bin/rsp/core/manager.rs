@@ -8,6 +8,7 @@ use crossterm::event::{
 use ratatui::prelude::*;
 use std::sync::mpsc::{self, Receiver};
 mod card;
+mod live;
 pub use card::Card;
 use card::Hit;
 pub type ResultPage = Result<Page, String>;
@@ -26,6 +27,9 @@ pub struct Action(pub &'static str, pub &'static str);
 pub trait Model: Send + 'static {
     const TITLE: &'static str;
     const HEADER: &'static str;
+    fn live(_op: &str) -> bool {
+        false
+    }
     fn tabs(_id: &str) -> &'static [&'static str] {
         &[]
     }
@@ -63,6 +67,7 @@ pub trait Model: Send + 'static {
     }
 }
 struct Manager<M> {
+    feed: live::Feed,
     progress: crate::plugins::progress::Progress,
     started: std::time::Instant,
     operation: &'static str,
@@ -96,6 +101,7 @@ pub fn launch<M: Model>() -> crate::plugins::Launch {
 impl<M: Model> Manager<M> {
     fn new() -> Self {
         Self {
+            feed: Default::default(),
             progress: Default::default(),
             started: std::time::Instant::now(),
             operation: "jobs.loading",
@@ -125,6 +131,8 @@ impl<M: Model> Manager<M> {
 }
 impl<M: Model> Manager<M> {
     fn run(&mut self, verb: &'static str) {
+        self.feed = live::Feed::default();
+        self.feed.verb = M::live(verb).then_some(verb);
         if verb != "info" {
             self.stay = M::stay(verb);
         }
@@ -258,7 +266,7 @@ impl<M: Model> UiApplication for Manager<M> {
     }
     fn poll(&mut self) -> Update {
         let Some(rx) = &self.work else {
-            return if self.report.as_mut().is_some_and(Report::tick) {
+            return if self.refresh_panel() || self.report.as_mut().is_some_and(Report::tick) {
                 Update::Redraw
             } else {
                 Update::Idle
@@ -339,7 +347,7 @@ impl<M: Model> UiApplication for Manager<M> {
     }
     fn paste(&mut self, v: &str) {
         if self.action.as_ref().is_some_and(|a| M::secret(a.0)) {
-            if v.chars().any(char::is_control) || self.value.len() + v.len() > 128 {
+            if v.chars().any(char::is_control) || self.value.len() + v.len() > 2048 {
                 self.reset();
                 self.popup = Some(Popup::error(tr("common.invalid_secret")));
             } else {
