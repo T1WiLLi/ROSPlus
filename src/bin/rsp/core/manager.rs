@@ -12,6 +12,7 @@ pub use card::Card;
 use card::Hit;
 pub type ResultPage = Result<Page, String>;
 pub enum Page {
+    Console(String),
     Edit(std::path::PathBuf),
     Rows(Vec<Item>),
     Cards(Vec<Card>),
@@ -25,6 +26,12 @@ pub struct Action(pub &'static str, pub &'static str);
 pub trait Model: Send + 'static {
     const TITLE: &'static str;
     const HEADER: &'static str;
+    fn tabs(_id: &str) -> &'static [&'static str] {
+        &[]
+    }
+    fn section(_op: &str) -> usize {
+        0
+    }
     fn subtitle(_id: &str) -> String {
         tr("common.back").into()
     }
@@ -79,6 +86,7 @@ struct Manager<M> {
     report: Option<Report>,
     model: std::marker::PhantomData<M>,
     previous: usize,
+    section: usize,
 }
 pub fn launch<M: Model>() -> crate::plugins::Launch {
     let mut m = Manager::<M>::new();
@@ -111,6 +119,7 @@ impl<M: Model> Manager<M> {
             report: None,
             model: std::marker::PhantomData,
             previous: 0,
+            section: 0,
         }
     }
 }
@@ -150,6 +159,7 @@ impl<M: Model> Manager<M> {
         }
     }
     fn reset(&mut self) {
+        self.section = 0;
         self.report = None;
         if self.target.take().is_some() {
             self.list = ListState::default();
@@ -267,6 +277,7 @@ impl<M: Model> UiApplication for Manager<M> {
         };
         self.work = None;
         match res {
+            Ok(Page::Console(id)) => self.request = Some(Request::Console(id)),
             Ok(Page::Edit(path)) => {
                 self.request = Some(Request::Edit(path));
                 if self

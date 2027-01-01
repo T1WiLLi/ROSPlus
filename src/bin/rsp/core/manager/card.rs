@@ -69,6 +69,9 @@ impl<M: Model> Manager<M> {
         if let Some(card) = self.selected_card().filter(|c| c.id == id) {
             a.retain(|op| !card.hidden.contains(&op.0))
         }
+        if !M::tabs(id).is_empty() {
+            a.retain(|op| M::section(op.0) == self.section)
+        }
         a
     }
     pub(super) fn install(&mut self, rows: Vec<Card>) {

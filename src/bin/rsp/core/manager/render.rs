@@ -151,6 +151,7 @@ impl<M: Model> Manager<M> {
         let Some(c) = self.selected_card() else {
             return;
         };
+        let tabs = M::tabs(&c.id);
         let direct = M::direct(&c.id);
         let actions = if let Some(a) = direct {
             vec![a]
@@ -189,23 +190,42 @@ impl<M: Model> Manager<M> {
                     .bg(CARD),
                 Rect::new(r.x, r.y + 2, r.width, 2),
             );
-            paint(
-                f,
-                row(r, 4),
-                format!(" {}  ─────  {}", tr("panel.actions"), actions.len()),
-                if focused { accent() } else { MUTED },
-                BG,
-            );
+            if focused && !tabs.is_empty() {
+                let items: Vec<_> = tabs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, label)| (Hit::Key(Char((b'1' + i as u8) as char)), tr(label)))
+                    .collect();
+                self.hits.tabs(f, row(r, 4), &items, self.section)
+            } else {
+                paint(
+                    f,
+                    row(r, 4),
+                    format!(" {}  ─────  {}", tr("panel.actions"), actions.len()),
+                    if focused { accent() } else { MUTED },
+                    BG,
+                );
+            }
             r.y += 5;
             r.height -= 5;
         } else {
-            paint(
-                f,
-                Rect::new(r.x, r.y - 1, r.width, 1),
-                format!(" {}  {}", c.badge, c.detail),
-                c.tone,
-                SURFACE,
-            );
+            if focused && !tabs.is_empty() {
+                let items: Vec<_> = tabs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, label)| (Hit::Key(Char((b'1' + i as u8) as char)), tr(label)))
+                    .collect();
+                self.hits
+                    .tabs(f, Rect::new(r.x, r.y - 1, r.width, 1), &items, self.section)
+            } else {
+                paint(
+                    f,
+                    Rect::new(r.x, r.y - 1, r.width, 1),
+                    format!(" {}  {}", c.badge, c.detail),
+                    c.tone,
+                    SURFACE,
+                );
+            }
         }
         let expanded = self.report.is_some();
         if expanded && r.height == 1 {

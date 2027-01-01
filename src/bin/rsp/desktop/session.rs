@@ -26,6 +26,7 @@ impl Desk {
             Request::ReloadDesktop => {
                 self.modal = Some((0, Popup::warning(tr("upgrade.close_others"))))
             }
+            Request::Console(id) => self.launch(0, || crate::plugins::console(&id), area),
             Request::Edit(path) => self.launch(0, || crate::plugins::editor(&path), area),
             Request::Copy(text) => {
                 self.clip = text;

@@ -26,6 +26,14 @@ pub fn editor(path: &std::path::Path) -> crate::plugins::Launch {
         editor: true,
     }))
 }
+pub fn console(id: &str) -> crate::plugins::Launch {
+    Ok(Box::new(Terminal {
+        pty: Pty::spawn(80, 24, crate::projects::delivery::console(id))?,
+        controls: Default::default(),
+        focused: true,
+        editor: false,
+    }))
+}
 pub fn launch() -> crate::plugins::Launch {
     Ok(Box::new(Terminal {
         pty: Pty::new(80, 24)?,
