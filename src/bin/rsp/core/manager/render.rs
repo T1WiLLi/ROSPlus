@@ -1,17 +1,12 @@
 use super::*;
+use crate::core::ui::{self, row, CARD, SURFACE};
 use ratatui::widgets::{Block, Paragraph, Wrap};
-const SURFACE: Color = Color::Rgb(23, 24, 38);
-const CARD: Color = Color::Rgb(40, 42, 61);
-fn row(r: Rect, y: u16) -> Rect {
-    Rect::new(r.x, r.y + y, r.width, 1)
-}
 fn paint(f: &mut Frame, r: Rect, text: impl Into<String>, fg: Color, bg: Color) {
     f.render_widget(Paragraph::new(text.into()).fg(fg).bg(bg), r)
 }
 impl<M: Model> Manager<M> {
     fn button(&mut self, f: &mut Frame, r: Rect, text: &str, k: KeyCode) {
-        paint(f, r, text, accent(), BAR);
-        self.hits.push((r, Hit::Key(k)))
+        self.hits.button(f, r, Hit::Key(k), text, k == Enter)
     }
     fn toolbar(&mut self, f: &mut Frame, r: Rect) {
         let mut x = r.x;
@@ -38,22 +33,13 @@ impl<M: Model> Manager<M> {
                     SURFACE,
                 );
             } else {
-                let label = if !self.filter && self.query.is_empty() {
-                    tr("common.filter")
-                } else {
-                    &self.query
-                };
-                let cursor = if self.filter { "▏" } else { "" };
-                self.button(
-                    f,
-                    Rect::new(x, r.y, right - x, 1),
-                    &format!("  /  {label}{cursor}"),
-                    Char('/'),
-                );
+                let area = Rect::new(x, r.y, right - x, 1);
+                ui::text_input(f, area, &self.query, tr("common.filter"), self.filter);
+                self.hits.register(area, Hit::Key(Char('/')));
             }
         }
         let refresh = if r.width > 42 {
-            format!("  R  {}", tr("panel.refresh"))
+            format!("  ↻  {}", tr("panel.refresh"))
         } else {
             " R ".to_string()
         };
@@ -71,8 +57,14 @@ impl<M: Model> Manager<M> {
         } else {
             M::field(a.0).unwrap_or("common.confirm_operation")
         });
-        paint(f, row(r, 0), format!(" ‹  {}", tr(a.1)), accent(), BAR);
-        self.hits.push((row(r, 0), Hit::Key(Esc)));
+        ui::wizard(
+            f,
+            row(r, 0),
+            tr(a.1),
+            usize::from(again),
+            if M::secret(a.0) { 3 } else { 2 },
+        );
+        self.hits.register(row(r, 0), Hit::Key(Esc));
         let y = (r.height / 2).max(2).min(r.height - 2);
         f.render_widget(
             Paragraph::new(prompt).wrap(Wrap { trim: true }).fg(TEXT),
@@ -83,17 +75,12 @@ impl<M: Model> Manager<M> {
         } else {
             self.value.clone()
         };
-        let tail = text
-            .chars()
-            .rev()
-            .take(r.width.saturating_sub(4) as usize)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect::<String>();
-        paint(f, row(r, y), format!("  {tail}▏"), MINT, CARD);
-        let [cancel, ok] = Layout::horizontal([Constraint::Percentage(45), Constraint::Fill(1)])
-            .areas(row(r, r.height - 1));
+        ui::text_input(f, row(r, y), &text, prompt, true);
+        let [cancel, ok] = ui::flex(
+            row(r, r.height - 1),
+            [Constraint::Fill(1), Constraint::Fill(1)],
+            1,
+        );
         self.button(f, cancel, tr("panel.cancel"), Esc);
         self.button(f, ok, tr("panel.submit"), Enter);
     }
@@ -128,7 +115,7 @@ impl<M: Model> Manager<M> {
             let c = &self.rows[i];
             let area = row(r, y as u16);
             let sel = pos == idx;
-            let bg = if sel { BAR } else { SURFACE };
+
             let cursor = if sel { "▌" } else { " " };
             let tag = if !wide
                 && c.badge.chars().count() + c.title.chars().count() + 7 <= r.width as usize
@@ -156,8 +143,8 @@ impl<M: Model> Manager<M> {
                 ),
                 Span::styled(tag, Style::default().fg(c.tone)),
             ]);
-            f.render_widget(Paragraph::new(label).bg(bg), area);
-            self.hits.push((area, Hit::Nav(pos)));
+            ui::sidebar(f, area, label, sel, &c.title);
+            self.hits.register(area, Hit::Nav(pos));
         }
     }
     fn details(&mut self, f: &mut Frame, mut r: Rect, wide: bool) {
@@ -213,16 +200,32 @@ impl<M: Model> Manager<M> {
             .report
             .as_mut()
             .map_or(0, |v| v.height(r, actions.len()));
-        let stride = if !expanded && r.height as usize >= actions.len() * 2 {
+        let cols = if !expanded
+            && actions.len() >= 3
+            && r.width >= 48
+            && actions
+                .iter()
+                .all(|a| Line::from(tr(a.1)).width() + 6 <= r.width as usize / 2)
+        {
             2
         } else {
             1
         };
-        let page = ((r.height - extra) as usize / stride).max(1);
+        self.columns = cols;
+        let stride = if !expanded && r.height as usize >= actions.len().div_ceil(cols) * 2 {
+            2
+        } else {
+            1
+        };
+        let page = (((r.height - extra) as usize / stride) * cols).max(1);
         if focused {
             self.list.viewport(actions.len(), page);
         }
-        let top = if focused { self.list.top } else { 0 };
+        let top = if focused && self.list.idx >= page {
+            (self.list.idx / cols + 1) * cols - page
+        } else {
+            0
+        };
         for (n, (i, action)) in actions.iter().enumerate().skip(top).take(page).enumerate() {
             let active = focused && i == self.list.idx;
             let danger = matches!(
@@ -255,18 +258,26 @@ impl<M: Model> Manager<M> {
             } else {
                 "◆"
             };
-            let area = row(
+            let track = row(
                 r,
-                (n * stride) as u16 + if i > self.list.idx { extra } else { 0 },
+                ((n / cols) * stride) as u16 + if i > self.list.idx { extra } else { 0 },
             );
-            paint(
-                f,
-                area,
-                format!(" {prefix}  {}", tr(action.1)),
-                fg,
-                if active { BAR } else { CARD },
-            );
-            self.hits.push((area, Hit::Action(i)));
+            let area = if cols == 2 {
+                ui::flex(track, [Constraint::Fill(1); 2], 1)[n % 2]
+            } else {
+                track
+            };
+            let hover = ui::hot(area, tr(action.1));
+            let bg = if hover {
+                ui::HOVER
+            } else if active {
+                BAR
+            } else {
+                CARD
+            };
+            let lead = if active { "▌" } else { " " };
+            paint(f, area, format!("{lead}{prefix}  {}", tr(action.1)), fg, bg);
+            self.hits.register(area, Hit::Action(i));
             if active {
                 if let Some(report) = &mut self.report {
                     report.draw_inline(f, Rect::new(r.x, area.y + 1, r.width, extra));
@@ -276,6 +287,10 @@ impl<M: Model> Manager<M> {
     }
     pub(super) fn render(&mut self, f: &mut Frame, r: Rect, _: &Status) {
         self.hits.clear();
+        self.columns = 1;
+        if self.action.is_some() || r.width < 68 || r.height < 10 {
+            self.split.reset()
+        }
         if r.height < 4 || r.width < 12 {
             return;
         }
@@ -305,14 +320,7 @@ impl<M: Model> Manager<M> {
         }
         paint(f, row(r, r.height - 1), format!(" {hint}"), MUTED, SURFACE);
         if wide {
-            let left = (r.width / 3).clamp(23, 36);
-            let nav = Rect::new(body.x, body.y, left, body.height);
-            let right = Rect::new(
-                body.x + left + 1,
-                body.y,
-                body.width - left - 1,
-                body.height,
-            );
+            let (nav, right) = self.split.draw(f, body);
             paint(
                 f,
                 row(r, 1),
@@ -333,6 +341,9 @@ impl<M: Model> Manager<M> {
             paint(f, row(r, 3), tr("panel.empty"), TEXT, SURFACE);
         }
         if self.busy() {
+            if self.rows.is_empty() {
+                ui::skeleton(f, body)
+            }
             let secs = self.started.elapsed().as_secs();
             paint(
                 f,
