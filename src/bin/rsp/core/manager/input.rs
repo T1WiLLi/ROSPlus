@@ -62,6 +62,33 @@ impl<M: Model> Manager<M> {
             }
             return;
         }
+        if self.columns == 2 {
+            if let Some(id) = &self.target {
+                let idx = self.list.idx;
+                let len = self.actions(id).len();
+                match k {
+                    Left if idx % 2 == 1 => {
+                        self.list.idx -= 1;
+                        return;
+                    }
+                    Right => {
+                        if idx % 2 == 0 && idx + 1 < len {
+                            self.list.idx += 1
+                        }
+                        return;
+                    }
+                    Down | Up => {
+                        if k == Down && idx + 2 < len {
+                            self.list.idx += 2
+                        } else if k == Up && idx >= 2 {
+                            self.list.idx -= 2
+                        }
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+        }
         self.list.notice.clear();
         match k {
             Char('r') => {

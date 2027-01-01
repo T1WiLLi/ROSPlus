@@ -55,6 +55,7 @@ pub(crate) struct Preferences {
     pub(crate) disk_used: bool,
     pub(crate) no_snap: bool,
     pub(crate) compact: bool,
+    pub(crate) reduce_motion: bool,
     pub(crate) hide_hints: bool,
     pub(crate) quality: u8,
     pub(crate) custom: bool,
@@ -166,6 +167,9 @@ pub fn snap() -> bool {
 }
 pub fn compact() -> bool {
     PREFS.with_borrow(|p| p.compact)
+}
+pub fn motion() -> bool {
+    PREFS.with_borrow(|p| !p.reduce_motion)
 }
 pub fn hints() -> bool {
     PREFS.with_borrow(|p| !p.hide_hints)

@@ -2,6 +2,9 @@ use super::*;
 use crossterm::event::MouseButton;
 impl<M: Model> Manager<M> {
     pub(super) fn handle_mouse(&mut self, e: MouseEvent, r: Rect, _: &Status) {
+        if self.split.mouse(e, r) {
+            return;
+        }
         if !r.contains((e.column, e.row).into()) {
             return;
         }
@@ -12,8 +15,7 @@ impl<M: Model> Manager<M> {
             && !self.editing()
             && !self.busy()
         {
-            let detail =
-                r.width >= 68 && r.height >= 10 && e.column >= r.x + (r.width / 3).clamp(23, 36);
+            let detail = r.width >= 68 && r.height >= 10 && e.column >= r.x + self.split.width(r);
             if detail
                 && self.target.is_none()
                 && self
@@ -40,18 +42,14 @@ impl<M: Model> Manager<M> {
         if self.busy() {
             return;
         }
-        let Some(hit) = self
-            .hits
-            .iter()
-            .find(|(rect, _)| rect.contains((e.column, e.row).into()))
-            .map(|v| v.1)
-        else {
+        let Some(hit) = self.hits.click(e) else {
             return;
         };
         if self.filter && !matches!(hit, Hit::Key(_)) {
             self.filter = false;
         }
         match hit {
+            Hit::Key(Char('/')) if self.filter => {}
             Hit::Key(k) => self.key(k.into(), &Status::default()),
             Hit::Nav(i) => {
                 self.reset();

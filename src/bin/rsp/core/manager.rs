@@ -61,7 +61,9 @@ struct Manager<M> {
     operation: &'static str,
     request: Option<Request>,
     rows: Vec<Card>,
-    hits: Vec<(Rect, Hit)>,
+    hits: super::ui::Controls<Hit>,
+    split: super::ui::SplitPane,
+    columns: usize,
     nav_top: usize,
     shown: Vec<usize>,
     list: ListState,
@@ -91,7 +93,9 @@ impl<M: Model> Manager<M> {
             operation: "jobs.loading",
             request: None,
             rows: vec![],
-            hits: vec![],
+            hits: Default::default(),
+            split: Default::default(),
+            columns: 1,
             nav_top: 0,
             shown: vec![],
             list: ListState::default(),
@@ -228,7 +232,7 @@ impl<M: Model> UiApplication for Manager<M> {
             return (62, 8);
         }
         if let Some(id) = &self.target {
-            (60, self.actions(id).len().max(1) as u16 + 5)
+            (92, self.actions(id).len().clamp(13, 21) as u16 + 6)
         } else {
             (
                 92,

@@ -271,7 +271,12 @@ impl Desk {
             let body = inner(r);
             w.view
                 .set_focus(top && menu.is_none() && self.modal.is_none());
-            w.view.draw(f, body, s);
+            let pointer = if top && menu.is_none() && self.modal.is_none() {
+                hover
+            } else {
+                None
+            };
+            crate::core::ui::window(f, r, pointer, |f| w.view.draw(f, body, s));
             if let Some(Drag::Select(id, p, q)) = self.drag {
                 if w.id == id {
                     let (p, q) = if (p.1, p.0) > (q.1, q.0) {

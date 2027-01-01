@@ -11,4 +11,5 @@ pub mod preferences;
 pub mod program;
 pub mod report;
 pub mod security;
+pub mod ui;
 pub mod workers;
