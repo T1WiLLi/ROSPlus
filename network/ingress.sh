@@ -4,7 +4,8 @@ set -euo pipefail
 umask 077
 cd /var/lib/rosplus-apps
 state=/var/lib/rosplus-network
-source /etc/rosplus/config/security.sh
+base=/etc/rosplus/config
+source "$base/security.sh"
 cfg=/etc/rosplus/ingress
 unit=/etc/systemd/system/rsp-ingress.service
 install -d -m700 "$state"
