@@ -138,6 +138,9 @@ impl Pty {
         matches!(self.child.try_wait(), Ok(None))
     }
 
+    pub fn offset(&self) -> usize {
+        self.parser.screen().scrollback()
+    }
     pub fn scroll(&mut self, delta: i32) {
         self.dirty = true;
         let offset = self
