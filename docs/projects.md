@@ -14,7 +14,7 @@ Run `rsp app status` to check the daemon. Stop all apps before `rsp app sleep` t
 
 1. In Security, enable WireGuard with the address clients will use. Register each client with its public key. Keep private keys on the clients. Application peers do not need administrative SSH access.
 2. In Projects, choose **Create VPN app**. Enter a project, environment and app followed by a trusted ARM64 image reference and the container HTTP port. Example input is `shop/staging/api registry.example.org/team/api:1 8080`. Substitute a real registry and image. The service must listen on the container network and return a successful HTTP response on its health path.
-3. Select the draft. Review WireGuard clients, choose **Draft • VPN clients**, and enter comma-separated names or `*` for every VPN peer. Use **Edit TOML** for replica count, budgets and environment settings. Saving a draft has no effect on the live route.
+3. Select the draft. In **Settings**, review WireGuard clients, choose **Draft • VPN clients**, and enter comma-separated names or `*` for every VPN peer. Set resources, domain, environment variables, storage and secret references here. Use **Edit TOML** for advanced changes. Saving a draft has no effect on the live route.
 4. Preview the draft and deploy. Check **Active configuration**, resource usage, logs and deployment history. Connect through WireGuard using the generated hostname. Retrieve the public CA certificate with `rsp app ca` over your verified SSH session and configure trust in the intended client only. The private CA key stays on the Pi. VPN certificates are issued for one year and regenerated on route changes. Redeploy before expiry.
 
 Equivalent terminal commands after WireGuard setup
@@ -57,10 +57,34 @@ Store the example token before deployment using the masked Projects field or `rs
 | --- | --- |
 | `vpn` (default) | Private DNS → 10.77.0.1 port 443 → Traefik → healthy replicas. Omit clients for all WireGuard peers. Named lists select exact peer addresses. |
 | `internal` | Docker network only. Same-environment containers share a trust boundary. |
-| `public` | Explicit opt-in to the separate HTTP listener on 127.0.0.1 port 9080. Configure your own HTTPS tunnel and public DNS separately. |
+| `lan` | Explicit HTTPS on the configured wired or Wi-Fi IPv4 address, port 8443. Requires a private /24. Only clients in the same /24 are accepted. Configure local DNS and the host firewall separately. Trust the same private CA as VPN clients. |
+| `public` | Explicit opt-in to a separate HTTP listener on 127.0.0.1 port 9080. Use a trusted HTTPS tunnel and public DNS. |
 
 Use a unique hostname per app. Docker uses internal bridges in 10.201.0.0/16 with no published ports or internet egress. Reserve this address space. Up to 15 services share an environment, with up to eight replicas per app. Traefik runs under a dedicated account without Docker socket access. A route change briefly restarts the proxy. VPN access policies apply to ingress. Other containers in the same environment can communicate directly.
 
 Deployments stage a digest-pinned revision and check HTTP on each replica before switching. A 200 MiB memory reserve is required above the candidate budget. `rsp app rollback ID` swaps back to the previous image and resource configuration while retaining current access, hostname, environment and secret references. Use `stop`, `start`, `restart` or `remove ID --confirm` to manage the deployment. Removal retains the draft, image cache, environment network and secrets. History retains up to 2,000 events globally.
 
-This version targets stateless HTTP images. No source builds, custom host mounts, persistent database storage, registry login UI or automated Cloudflare provisioning are provided. A failed boot trial restores system files independently of Docker state.
+## Starters
+
+Choose a card in Projects. Static and test services accept a short name such as `demo` for `demo/prod/web`, or a full ID. All starters create VPN drafts. Review each draft before deploying. Without WireGuard, a VPN deployment fails closed.
+
+* **Static website** opens Nano. Put additional public assets in `~/.config/rosplus/projects/demo/prod/web.site/` beside index.html. ROSPlus snapshots up to 256 regular files totaling 2 MiB. Use letters, digits, underscores, dashes and periods. Hidden files and links are rejected. Only place public content here. The previous revision keeps its own snapshot.
+* **Test HTTP service** uses traefik/whoami. It reflects request details, so keep it private.
+* **GitHub** accepts `demo/prod/web owner/repo 8080`. Use lowercase. Copy the generated workflow to `.github/workflows/publish.yml` in that repository. It builds the root Dockerfile on an ARM64 runner on pushes to main. Ensure the package is publicly readable and the image contains no secrets. Deploy once and explicitly enable auto-deployment in Deployments. The timer checks the approved tag every five minutes plus jitter. Only use trusted publishers. The timer skips stopped apps. Manual redeployment, removal or rollback disables tracking. Re-enable after review. Persistent, digest-pinned and static apps cannot enable tracking.
+* **Import Compose JSON** takes `demo/dev /path/compose.json`. Example input follows. Only the services map with image, one quoted exposed port and optional string environment map is supported. Convert YAML to this subset first. Unsupported fields are rejected. Each service becomes an independent draft with its own rollout.
+
+```json
+{"services":{"web":{"image":"nginxinc/nginx-unprivileged:stable-alpine","expose":["8080"],"environment":{"MODE":"demo"}}}}
+```
+
+## Operations
+
+Select an app and click the tabs or press 1, 2 or 3 for Overview, Deployments or Settings. The owner can open a shell on replica zero if the image includes /bin/sh. Logs and usage refresh every five seconds while open. Docker shows host-wide inventory. Its cleanup only removes unused ROSPlus networks. Images, volumes and external containers are retained.
+
+For persistent storage set `data_path` to `/data`, `/app/data` or `/var/lib/app`. The named volume belongs to one app ID and supports one replica. Stop the current writer before redeployment. Reusing the same ID reuses the volume. Back up data before deploying or rolling back. Rollback restores code, not volume contents. Ensure the image user can write to the chosen path.
+
+## Optional Cloudflare
+
+Supply your own remotely managed tunnel and install a recent cloudflared at `/usr/bin/cloudflared` with [token file support](https://developers.cloudflare.com/tunnel/reference/run-parameters/). Only trust a tunnel administrator who may access local services on this machine. Configure a hostname pointing to `http://127.0.0.1:9080` with the original Host header, and enable edge HTTPS. In Projects → Docker, enter the tunnel token in the masked field. Stopping the connector removes its local token and affects every route on this connector.
+
+Set the domain and public mode on the intended draft, then deploy. If no DNS record already exists, use **Publish Cloudflare DNS** on that live app to create a [proxied CNAME](https://developers.cloudflare.com/tunnel/routing-to-tunnel/dns/) using the zone ID, tunnel UUID and a zone-scoped DNS edit token separated by spaces. The DNS token is used once. Existing records are never overwritten. Remove records and tunnel routes separately in Cloudflare. Changing back to VPN removes the public Traefik route on deployment.
