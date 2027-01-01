@@ -10,7 +10,7 @@ impl<M: Model> Manager<M> {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp
         ) && self.report.is_none()
             && !self.editing()
-            && !self.pending()
+            && !self.busy()
         {
             let detail =
                 r.width >= 68 && r.height >= 10 && e.column >= r.x + (r.width / 3).clamp(23, 36);
@@ -37,13 +37,7 @@ impl<M: Model> Manager<M> {
             MouseEventKind::Down(MouseButton::Left) => {}
             _ => return,
         }
-        if self.pending() {
-            return;
-        }
-        if self.report.is_some() {
-            if e.row <= r.y + 1 {
-                self.input(Esc)
-            }
+        if self.busy() {
             return;
         }
         let Some(hit) = self
@@ -65,6 +59,11 @@ impl<M: Model> Manager<M> {
                 self.input(Enter);
             }
             Hit::Action(i) => {
+                if self.report.is_some() && self.list.idx == i {
+                    self.input(Enter);
+                    return;
+                }
+                self.report = None;
                 if self.target.is_none() {
                     let Some(c) = self.selected_card() else {
                         return;

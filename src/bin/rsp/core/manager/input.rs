@@ -2,12 +2,27 @@ use super::*;
 impl<M: Model> Manager<M> {
     pub(super) fn input(&mut self, k: KeyCode) {
         if self.work.is_some() {
-            self.list.navigate(k);
+            if self.target.is_none() {
+                self.list.navigate(k);
+            }
             return;
         }
         if let Some(report) = &mut self.report {
             match k {
-                Esc | Backspace | Left => self.report = None,
+                Esc | Backspace | Left | Enter | Tab | BackTab => {
+                    self.report = None;
+                    if self
+                        .target
+                        .as_deref()
+                        .is_some_and(|id| M::direct(id).is_some())
+                    {
+                        self.reset();
+                    }
+                }
+                Char('r') => {
+                    self.reset();
+                    self.run("list");
+                }
                 _ => report.scroll(k),
             }
             return;
@@ -90,7 +105,7 @@ impl<M: Model> Manager<M> {
                     self.list = ListState::default();
                     if let Some(a) = M::direct(&id) {
                         self.choose(a);
-                        if self.action.is_none() {
+                        if self.action.is_none() && self.work.is_none() {
                             self.reset()
                         }
                     }

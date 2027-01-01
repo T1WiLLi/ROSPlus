@@ -146,6 +146,7 @@ impl<M: Model> Manager<M> {
         }
     }
     fn reset(&mut self) {
+        self.report = None;
         if self.target.take().is_some() {
             self.list = ListState::default();
             self.list.idx = self.previous;
@@ -233,22 +234,19 @@ impl<M: Model> UiApplication for Manager<M> {
             )
         }
     }
-    fn preferred(&mut self, w: u16) -> (u16, u16) {
-        if let Some(r) = &mut self.report {
-            r.preferred(w)
-        } else {
-            self.dimensions()
-        }
-    }
     fn busy(&self) -> bool {
         self.work.is_some()
     }
     fn pending(&self) -> bool {
-        self.work.is_some()
+        self.work.is_some() || self.report.as_ref().is_some_and(Report::animating)
     }
     fn poll(&mut self) -> Update {
         let Some(rx) = &self.work else {
-            return Update::Idle;
+            return if self.report.as_mut().is_some_and(Report::tick) {
+                Update::Redraw
+            } else {
+                Update::Idle
+            };
         };
         let res = match rx.try_recv() {
             Ok(v) => v,
@@ -266,16 +264,7 @@ impl<M: Model> UiApplication for Manager<M> {
             Ok(Page::Edit(path)) => self.request = Some(Request::Edit(path)),
             Ok(Page::Rows(rows)) => self.install(rows.into_iter().map(M::card).collect()),
             Ok(Page::Cards(cards)) => self.install(cards),
-            Ok(Page::Report(v)) => {
-                if self
-                    .target
-                    .as_deref()
-                    .is_some_and(|id| M::direct(id).is_some())
-                {
-                    self.reset()
-                }
-                self.report = Some(Report::new(v))
-            }
+            Ok(Page::Report(v)) => self.report = Some(Report::inline(v)),
             Ok(Page::Done) => {
                 if !self.stay {
                     self.reset();
@@ -343,7 +332,7 @@ impl<M: Model> UiApplication for Manager<M> {
             .as_deref()
             .is_some_and(|id| M::direct(id).is_some());
         self.input(k.code);
-        if direct && k.code == Esc {
+        if direct && !self.busy() && k.code == Esc {
             self.reset()
         }
     }

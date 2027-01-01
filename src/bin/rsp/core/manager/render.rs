@@ -205,12 +205,20 @@ impl<M: Model> Manager<M> {
                 SURFACE,
             );
         }
-        let stride = if r.height as usize >= actions.len() * 2 {
+        let expanded = self.report.is_some();
+        if expanded && r.height == 1 {
+            r.height += 1;
+        }
+        let extra = self
+            .report
+            .as_mut()
+            .map_or(0, |v| v.height(r, actions.len()));
+        let stride = if !expanded && r.height as usize >= actions.len() * 2 {
             2
         } else {
             1
         };
-        let page = (r.height as usize / stride).max(1);
+        let page = ((r.height - extra) as usize / stride).max(1);
         if focused {
             self.list.viewport(actions.len(), page);
         }
@@ -235,16 +243,21 @@ impl<M: Model> Manager<M> {
             } else {
                 TEXT
             };
-            let prefix = if active {
+            let prefix = if active && expanded {
+                "▾"
+            } else if !M::mutable(action.0) {
                 "▸"
             } else if danger {
                 "!"
             } else if M::field(action.0).is_some() {
                 "✎"
             } else {
-                "›"
+                "◆"
             };
-            let area = row(r, (n * stride) as u16);
+            let area = row(
+                r,
+                (n * stride) as u16 + if i > self.list.idx { extra } else { 0 },
+            );
             paint(
                 f,
                 area,
@@ -253,6 +266,11 @@ impl<M: Model> Manager<M> {
                 if active { BAR } else { CARD },
             );
             self.hits.push((area, Hit::Action(i)));
+            if active {
+                if let Some(report) = &mut self.report {
+                    report.draw_inline(f, Rect::new(r.x, area.y + 1, r.width, extra));
+                }
+            }
         }
     }
     pub(super) fn render(&mut self, f: &mut Frame, r: Rect, _: &Status) {
@@ -260,10 +278,7 @@ impl<M: Model> Manager<M> {
         if r.height < 4 || r.width < 12 {
             return;
         }
-        if let Some(report) = &mut self.report {
-            report.draw(f, r, &format!(" ‹ {}", tr(M::TITLE)), tr("common.back"));
-            return;
-        }
+
         f.render_widget(Block::new().bg(BG), r);
         if let Some(a) = self.action.clone() {
             self.form(f, r, a);
@@ -283,6 +298,9 @@ impl<M: Model> Manager<M> {
         }
         if !self.list.notice.is_empty() {
             hint = &self.list.notice;
+        }
+        if self.report.is_some() {
+            hint = tr("panel.collapse");
         }
         paint(f, row(r, r.height - 1), format!(" {hint}"), MUTED, SURFACE);
         if wide {
@@ -313,7 +331,7 @@ impl<M: Model> Manager<M> {
             paint(f, row(r, 2), tr(M::HEADER), MUTED, SURFACE);
             paint(f, row(r, 3), tr("panel.empty"), TEXT, SURFACE);
         }
-        if self.pending() {
+        if self.busy() {
             let secs = self.started.elapsed().as_secs();
             paint(
                 f,

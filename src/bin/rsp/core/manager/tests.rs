@@ -58,6 +58,76 @@ fn preview_button_confirms_and_hidden_actions_never_run() {
         assert!(m.take_popup().is_none());
     }
 }
+#[test]
+fn inline_output_preserves_context_and_scrolls_without_changing_selection() {
+    let old = preferences();
+    for lang in ["fr", "en"] {
+        let mut p = old.clone();
+        p.language = Some(lang);
+        use_snapshot(p);
+        let mut m = Manager::<Sample>::new();
+        let mut c = Card::new("docker", "●", "docker", "active", "docker.service", MINT);
+        c.commands = Some(vec![
+            Action("info", "mgr.info"),
+            Action("logs", "common.logs"),
+        ]);
+        m.install(vec![c]);
+        m.input(Enter);
+        screen(&mut m, 100, 18);
+        m.input(Down);
+        let (tx, rx) = mpsc::channel();
+        m.work = Some(rx);
+        m.input(Up);
+        tx.send(Ok(Page::Report(
+            (0..60).map(|i| format!("log-{i}")).collect(),
+        )))
+        .unwrap();
+        m.poll();
+        assert!(!m.busy());
+        std::thread::sleep(std::time::Duration::from_millis(180));
+        m.poll();
+        assert!(!m.pending());
+        for (w, h) in [(12, 4), (36, 7), (68, 10), (100, 18)] {
+            m.input(Home);
+            let text = screen(&mut m, w, h);
+            assert!(text.contains("▾") && text.contains("log-0"), "{text}");
+            if w == 100 {
+                assert!(
+                    text.contains("docker.service")
+                        && text.contains(tr("mgr.info"))
+                        && text.contains(tr("panel.collapse"))
+                );
+            }
+            m.input(End);
+            assert!(screen(&mut m, w, h).contains("log-59"));
+            assert_eq!(m.list.idx, 1);
+        }
+        let hit = m
+            .hits
+            .iter()
+            .find(|x| matches!(x.1, Hit::Action(1)))
+            .unwrap()
+            .0;
+        for offset in [1, 0] {
+            m.mouse(
+                MouseEvent {
+                    kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
+                    column: hit.x + 3,
+                    row: hit.y + offset,
+                    modifiers: crossterm::event::KeyModifiers::NONE,
+                },
+                Rect::new(0, 0, 100, 18),
+                &Status::default(),
+            );
+            assert_eq!(m.report.is_some(), offset == 1);
+        }
+        assert_eq!(m.target.as_deref(), Some("docker"));
+        m.report = Some(Report::inline(vec![]));
+        m.input(Enter);
+        assert!(m.report.is_none() && !m.pending());
+    }
+    use_snapshot(old);
+}
 struct Sample;
 impl Model for Sample {
     const TITLE: &'static str = "app.accounts";

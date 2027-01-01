@@ -1,6 +1,7 @@
 use super::preferences::accent;
 use crossterm::event::KeyCode;
 use ratatui::{prelude::*, widgets::*};
+mod inline;
 const BAR: Color = Color::Rgb(49, 50, 68);
 fn row(r: Rect, y: u16) -> Rect {
     Rect::new(r.x, r.y + y, r.width, 1)
@@ -11,6 +12,7 @@ fn bar(f: &mut Frame, area: Rect, label: &str) {
 
 /// Cache the natural width and wrap long rows on viewport changes only.
 pub struct Report {
+    opening: Option<std::time::Instant>,
     lines: Vec<String>,
     width: usize,
     wrapped: Vec<String>,
@@ -26,6 +28,7 @@ impl Report {
             .max()
             .unwrap_or_default();
         Self {
+            opening: None,
             lines,
             width,
             wrapped: vec![],
@@ -93,6 +96,10 @@ impl Report {
         self.top = self.top.min(self.wrapped.len().saturating_sub(self.page));
         bar(f, row(r, 0), title);
         f.render_widget(Paragraph::new(hint), row(r, 1));
+        self.draw_rows(f, r.y + 2, r.x + 1);
+        self.footer(f, row(r, r.height - 1));
+    }
+    fn draw_rows(&self, f: &mut Frame, y: u16, x: u16) {
         for (i, line) in self
             .wrapped
             .iter()
@@ -114,9 +121,11 @@ impl Report {
                         super::preferences::TEXT
                     }
                 }),
-                Rect::new(r.x + 1, r.y + 2 + i as u16, self.columns, 1),
+                Rect::new(x, y + i as u16, self.columns, 1),
             )
         }
+    }
+    fn footer(&self, f: &mut Frame, area: Rect) {
         let n = self.wrapped.len();
         let footer = format!(
             " ▲  {}–{} / {}  ▼",
@@ -124,9 +133,6 @@ impl Report {
             (self.top + self.page).min(n),
             n
         );
-        f.render_widget(
-            Paragraph::new(footer).centered().bg(BAR),
-            row(r, r.height - 1),
-        );
+        f.render_widget(Paragraph::new(footer).centered().bg(BAR), area);
     }
 }
