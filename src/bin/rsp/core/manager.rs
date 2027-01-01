@@ -202,7 +202,9 @@ impl<M: Model> Manager<M> {
                     .or(self.target.as_deref())
                     .unwrap_or("")
             };
-            let message = if matches!(a.0, "private" | "firewall-on") {
+            let message = if a.0 == "web-on" {
+                format!("{}? {}", tr(a.1), tr("web.warning"))
+            } else if matches!(a.0, "private" | "firewall-on") {
                 format!("{}? {}", tr(a.1), tr("security.warning"))
             } else {
                 format!("{} · {} ?", tr(a.1), name)

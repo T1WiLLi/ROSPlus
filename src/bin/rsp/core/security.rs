@@ -18,6 +18,8 @@ pub const COMMANDS: &[&str] = &[
     "dns-remove",
     "firewall-on",
     "firewall-off",
+    "web-on",
+    "web-off",
     "allow",
     "deny",
     "unallow",
@@ -61,14 +63,20 @@ pub fn cli(args: &[&str]) -> bool {
                 "profile" | "peer-remove" => "NAME",
                 "unblock" => "IP",
                 "allow" | "deny" | "unallow" | "undeny" => "PORT/tcp|udp",
-                "private" | "firewall-on" => "--confirm",
+                "private" | "firewall-on" | "web-on" | "web-off" => "--confirm",
                 _ => "",
             };
             println!("rsp security {cmd} {usage}")
         }
         return true;
     }
-    let input = if matches!(op, "private" | "firewall-on") {
+    let input = if matches!(op, "web-on" | "web-off") {
+        if params != ["--confirm"] {
+            eprintln!("{}  --confirm", tr("web.warning"));
+            return false;
+        }
+        String::new()
+    } else if matches!(op, "private" | "firewall-on") {
         if params != ["--confirm"] {
             eprintln!("{}  --confirm", tr("security.warning"));
             return false;

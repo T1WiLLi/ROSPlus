@@ -7,6 +7,7 @@ security_status() {
         nft list set inet rsp_auth blocked
     else echo 'SSH guard   OFF'; fi
     ufw status numbered
+    if [[ -f $state/ufw ]]; then echo 'UFW   managed'; fi
 }
 ticks() { awk '{printf "%d\n",$1*100}' /proc/uptime; }
 # Verify an actual sshd ancestor and its kernel-reported TCP socket. Environment
@@ -96,6 +97,29 @@ firewall() {
     touch "$state/ufw"
     trap - ERR
 }
+web_rule() {
+    [[ -f $state/ufw && ! -e $state/trial ]] || fail 'Confirm the firewall first.'
+    local rules
+    rules=$(ufw status)
+    [[ $rules == 'Status: active'* ]] || fail 'Firewall inactive.'
+    local -a rule=(allow proto tcp from any to any port 80,443)
+    if [[ $1 == web-on ]]; then
+        if grep -Eq '^(80,443|443,80)/tcp([[:space:]]|$)' <<<"$rules"; then
+            fail 'Existing combined web rule. Review UFW first.'
+        fi
+        ufw "${rule[@]}" comment ROSPlus-Web
+    else
+        # Never delete single-port rules, the rsp0 rule or a foreign combined rule.
+        if ! grep -Eq '^80,443/tcp([[:space:]]+\(v6\))?[[:space:]]+ALLOW[[:space:]]+Anywhere([[:space:]]+\(v6\))?[[:space:]]+# ROSPlus-Web$' <<<"$rules"; then
+            [[ $1 == firewall-off ]] && return 0
+            fail 'Managed web rule not found.'
+        fi
+        if grep -E '^80,443/tcp[[:space:]]' <<<"$rules" | grep -v ' # ROSPlus-Web$' >/dev/null; then
+            fail 'Conflicting web rules. Review UFW first.'
+        fi
+        ufw --force delete "${rule[@]}"
+    fi
+}
 port() {
     [[ -e $state/ufw && ! -e $state/trial ]] || fail 'Confirm the firewall first.'
     read_input
@@ -132,8 +156,10 @@ security() {
             rm -f "$state/private";;
         cancel|expire) expire; return;;
         firewall-on) firewall;;
+        web-on|web-off) web_rule "$1";;
         firewall-off)
             [[ -e $state/ufw && ! -e $state/trial ]]
+            web_rule firewall-off
             ufw --force disable
             rm "$state/ufw";;
         allow|deny|unallow|undeny) port;;

@@ -47,7 +47,11 @@ To revoke access, use `rsp security peer-remove phone`. Remove a name with `rsp 
 
 Run `rsp security firewall-on --confirm` to enable UFW with SSH, WireGuard and private ingress rules. Confirm from a second SSH connection as above. The helper refuses to take over an already active unmanaged UFW installation. Cancellation disables the newly enabled firewall. Added rules remain in UFW's inactive configuration.
 
-Use `allow`, `deny`, `unallow` and `undeny` with a port and protocol such as `8080/tcp`. Review ordered rules in **Status**. Ports 22, 53 and 51820 are reserved. UFW controls host traffic. Container forwarding will require separate enforcement.
+The initial rules allow TCP 22 for SSH, UDP 51820 for WireGuard, and DNS 53 and HTTPS 443 on the VPN interface. Existing custom rules can still apply. Inspect the ordered rules under **Security → Firewall**.
+
+After confirming UFW, choose **Allow public web traffic** or run `rsp security web-on --confirm` to add one inbound TCP 80/443 rule for any source. This can expose host services already listening on those ports. It does not publish a container, change Traefik listeners or grant access to VPN-only apps. Use **Remove ROSPlus public web rule** or `rsp security web-off --confirm` to remove the tagged pair. Separate rules may still permit access. Review the resulting rules.
+
+Use `allow`, `deny`, `unallow` and `undeny` with a port and protocol such as `8080/tcp`. Ports 22, 53 and 51820 are reserved. UFW controls host traffic. Container forwarding requires separate enforcement.
 
 Enable temporary SSH bans with `rsp security guard-on`. The timer checks recent OpenSSH failures every 30 seconds. Loopback and VPN sources are exempt. Use `rsp security unblock 192.168.1.23` for manual recovery and `rsp security guard-off` to stop protection. Review recent actions with `rsp security audit`. The local history retains up to 500 entries and shows the latest 80. It does not store client private keys.
 

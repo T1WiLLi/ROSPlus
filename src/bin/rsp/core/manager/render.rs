@@ -228,6 +228,7 @@ impl<M: Model> Manager<M> {
             let danger = matches!(
                 action.0,
                 "delete"
+                    | "web-on"
                     | "revoke"
                     | "remove"
                     | "peer-remove"

@@ -46,9 +46,12 @@ impl Model for Security {
                 Action("dns-remove", "security.dns-remove"),
             ],
             "ufw" => vec![
+                Action("status", "web.rules"),
                 Action("firewall-on", "security.firewall-on"),
                 Action("confirm", "security.confirm"),
                 Action("cancel", "security.cancel"),
+                Action("web-on", "web.open"),
+                Action("web-off", "web.close"),
                 Action("allow", "security.allow"),
                 Action("deny", "security.deny"),
                 Action("unallow", "security.unallow"),
