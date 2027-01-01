@@ -41,6 +41,8 @@ use wallpaper::wallpaper;
 const INK: Color = Color::Rgb(17, 17, 27);
 #[cfg(test)]
 mod desktop_tests;
+#[cfg(test)]
+mod ui_checks;
 const FACE: Color = Color::Rgb(30, 30, 46);
 const HI: Color = Color::Rgb(62, 62, 88);
 const TEXT: Color = Color::Rgb(218, 221, 249);

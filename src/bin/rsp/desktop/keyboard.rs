@@ -26,6 +26,7 @@ impl Desk {
             self.hover = None;
             let found = self.matches();
             let cols = super::launcher::columns(a);
+            let cols = if found.len() <= cols { 1 } else { cols };
             let n = found.len().max(1);
             match k.code {
                 Esc => self.menu = None,
