@@ -1,4 +1,7 @@
 {
+  "ui.previous": "Précédent",
+  "ui.next": "Suivant",
+  "ui.parent": "Dossier parent",
   "ui.resize": "Glisser pour redimensionner les volets",
   "ui.motion": "Animations",
   "ui.appearance": "Apparence",

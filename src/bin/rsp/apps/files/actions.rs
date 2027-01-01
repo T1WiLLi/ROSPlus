@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::ui::{Choice, ContextMenu};
 use crossterm::event::KeyCode::*;
 use std::os::unix::fs::MetadataExt;
 
@@ -22,55 +23,26 @@ pub(super) struct Menu {
     anchor: Option<Position>,
     title: String,
     items: Vec<Item>,
-    cursor: usize,
-    first: usize,
+    popup: ContextMenu,
 }
 impl Menu {
-    fn bounds(&mut self, r: Rect) -> (Rect, usize) {
-        let w = 35.min(r.width);
-        let h = (self.items.len() as u16 + 2).min(r.height);
-        let p = self
-            .anchor
-            .unwrap_or(Position::new((r.width - w) / 2, (r.height - h) / 2));
-        let x = r.x + p.x.min(r.width - w);
-        let y = r.y + p.y.min(r.height - h);
-        let rows = h as usize - 2;
-        self.first = self
-            .first
-            .min(self.cursor)
-            .min(self.items.len() - rows)
-            .max((self.cursor + 1).saturating_sub(rows));
-        (Rect::new(x, y, w, h), self.first)
-    }
     pub(super) fn draw(&mut self, f: &mut Frame, r: Rect) {
-        use ratatui::widgets::Paragraph;
-        let (area, first) = self.bounds(r);
-        crate::core::panel::panel(f, area, BG, accent(), &self.title);
-        for (n, (key, label, _)) in self
+        let p = self.anchor.unwrap_or(Position::new(
+            r.width.saturating_sub(30) / 2,
+            r.height.saturating_sub(self.items.len() as u16 + 2) / 2,
+        ));
+        self.popup.anchor(Rect::new(r.x + p.x, r.y + p.y, 1, 0));
+        let labels: Vec<_> = self
             .items
             .iter()
-            .skip(first)
-            .take(area.height as usize - 2)
-            .enumerate()
-        {
-            let selected = n + first == self.cursor;
-            let row = Rect::new(area.x + 1, area.y + 1 + n as u16, area.width - 2, 1);
-            f.render_widget(
-                Paragraph::new(format!(" {}  {}", key.to_ascii_uppercase(), tr(label)))
-                    .bg(if selected { accent() } else { BAR })
-                    .fg(if selected { BG } else { TEXT }),
-                row,
-            );
-        }
-    }
-    pub(super) fn hover(&mut self, r: Rect, x: u16, y: u16) -> Option<Action> {
-        let (area, first) = self.bounds(r);
-        let body = area.inner(Margin::new(1, 1));
-        if !body.contains((x, y).into()) {
-            return None;
-        }
-        self.cursor = first + (y - body.y) as usize;
-        Some(self.items[self.cursor].2)
+            .map(|(key, label, _)| format!("{}  {}", key.to_ascii_uppercase(), tr(label)))
+            .collect();
+        self.popup.popup(
+            f,
+            r,
+            &self.title,
+            &labels.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
     }
 }
 impl Files {
@@ -141,9 +113,8 @@ impl Files {
         self.menu = Some(Menu {
             anchor: at,
             title,
+            popup: ContextMenu::new(Rect::default(), items.len(), 0),
             items,
-            cursor: 0,
-            first: 0,
         });
     }
     pub(super) fn dismiss(&mut self) {
@@ -152,23 +123,31 @@ impl Files {
     }
     pub(super) fn menu_key(&mut self, k: KeyCode) {
         let Some(m) = &mut self.menu else { return };
-        let n = m.items.len();
-        let choice = match k {
-            Esc | Backspace => return self.dismiss(),
-            Up | BackTab => {
-                m.cursor = (m.cursor + n - 1) % n;
+        if let Char(c) = k {
+            if let Some((_, _, action)) = m.items.iter().find(|i| i.0 == c) {
+                let action = *action;
+                self.act(action);
                 return;
             }
-            Down | Tab => {
-                m.cursor = (m.cursor + 1) % n;
-                return;
+        }
+        let result = m.popup.key(k);
+        self.choose_menu(result)
+    }
+    pub(super) fn menu_mouse(&mut self, e: MouseEvent) {
+        if let Some(m) = &mut self.menu {
+            let result = m.popup.mouse(e);
+            self.choose_menu(result)
+        }
+    }
+    fn choose_menu(&mut self, result: Choice) {
+        match result {
+            Choice::Dismiss => self.dismiss(),
+            Choice::Pick(i) => {
+                if let Some(m) = &self.menu {
+                    self.act(m.items[i].2)
+                }
             }
-            Enter => Some(m.items[m.cursor].2),
-            Char(c) => m.items.iter().find(|i| i.0 == c).map(|i| i.2),
-            _ => None,
-        };
-        if let Some(action) = choice {
-            self.act(action);
+            Choice::Wait => {}
         }
     }
     pub(super) fn act(&mut self, action: Action) {

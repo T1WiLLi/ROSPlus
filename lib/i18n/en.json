@@ -1,4 +1,7 @@
 {
+  "ui.previous": "Back",
+  "ui.next": "Forward",
+  "ui.parent": "Parent folder",
   "ui.resize": "Drag to resize panels",
   "ui.motion": "Animations",
   "ui.appearance": "Appearance",
