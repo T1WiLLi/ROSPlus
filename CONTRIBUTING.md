@@ -86,6 +86,8 @@ The same API works in background workers running as the user. Choose Info, Succe
 
 ## Responsive desktop apps
 
+Return `Page::Report` from manager actions to expand results below the selected row. Command menus use the same report component. Enter or a second click folds the result, arrow keys and the wheel scroll it. Set `RSP_REDUCE_MOTION=1` before launching the desktop to skip the 160 ms reveal. Standalone shortcuts keep their full window.
+
 Use `Page::Cards` for manager screens with a current state and related actions. Keep stable identifiers separate from translated labels. Show an unknown state when a probe fails. Check both the split view and the compact keyboard and mouse fallback.
 
 Keep filesystem scans, subprocesses and network probes out of drawing and input handlers. Submit independent work through `core::workers::submit` and poll for completion on the desktop thread. Keep the last good view while refreshing, prevent repeated mutations and discard obsolete results. Use elapsed time and indeterminate progress when there is no measurable total. Cancelling a view does not undo a running operation.

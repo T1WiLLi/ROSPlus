@@ -82,7 +82,8 @@ impl Updates {
             },
             1 => {
                 if let State::Available(r) = &self.state {
-                    self.report = Some(Report::new(r.notes()))
+                    self.selected = 1;
+                    self.report = Some(Report::inline(r.notes()))
                 } else {
                     self.start(Task::Inspect)
                 }
@@ -127,7 +128,7 @@ impl UiApplication for Updates {
         (62, 14)
     }
     fn close(&mut self) -> bool {
-        !self.installing && !self.advanced.as_ref().is_some_and(|v| v.pending())
+        !self.installing && !self.advanced.as_ref().is_some_and(|v| v.busy())
     }
     fn exclusive(&self) -> bool {
         self.popup.is_some() && self.advanced.is_none()
@@ -155,16 +156,18 @@ impl UiApplication for Updates {
         }
     }
     fn busy(&self) -> bool {
-        self.pending()
+        self.job.is_some() || self.advanced.as_ref().is_some_and(|v| v.busy())
     }
     fn pending(&self) -> bool {
-        self.job.is_some() || self.advanced.as_ref().is_some_and(|v| v.pending())
+        self.job.is_some()
+            || self.advanced.as_ref().is_some_and(|v| v.pending())
+            || self.report.as_ref().is_some_and(Report::animating)
     }
     fn poll(&mut self) -> Update {
         if let Some(v) = &mut self.advanced {
             return v.poll();
         }
-        let mut dirty = false;
+        let mut dirty = self.report.as_mut().is_some_and(Report::tick);
         while let Some(rx) = &self.job {
             match rx.try_recv() {
                 Ok(Event::Bytes(done, total)) => self.progress.set(done, total),
@@ -197,7 +200,7 @@ impl UiApplication for Updates {
             return;
         }
         if let Some(v) = &mut self.report {
-            if matches!(k.code, Esc | Backspace) {
+            if matches!(k.code, Esc | Backspace | Enter | Left | Tab | Char('n')) {
                 self.report = None
             } else {
                 v.scroll(k.code)
@@ -237,7 +240,12 @@ impl UiApplication for Updates {
             return;
         }
         if let Some(v) = &mut self.report {
-            if click && e.row == r.y {
+            if click
+                && self
+                    .buttons
+                    .iter()
+                    .any(|(rect, _)| rect.contains((e.column, e.row).into()))
+            {
                 self.report = None
             } else if e.kind == MouseEventKind::ScrollUp {
                 v.scroll(Up)

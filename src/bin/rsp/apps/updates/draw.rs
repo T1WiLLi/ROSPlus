@@ -83,15 +83,30 @@ impl Updates {
             }
             return;
         }
-        if let Some(report) = &mut self.report {
-            report.draw(f, r, tr("upgrade.back"), tr("release.notes"));
-            return;
-        }
+
         if r.width < 4 || r.height < 4 {
             return;
         }
         let row = |n: u16| Rect::new(r.x + 1, r.y + n, r.width - 2, 1);
         let (color, title, hint, primary) = self.labels();
+        if let Some(report) = &mut self.report {
+            f.render_widget(Paragraph::new(title).bold().fg(color), row(0));
+            f.render_widget(
+                Paragraph::new(format!(" ▾  {}", tr("release.notes")))
+                    .fg(accent())
+                    .bold(),
+                row(1),
+            );
+            self.buttons.push((row(1), 1));
+            let area = Rect::new(r.x + 1, r.y + 2, r.width - 2, r.height - 2);
+            let height = report.height(area, 1);
+            report.draw_inline(f, Rect { height, ..area });
+            f.render_widget(
+                Paragraph::new(tr("panel.collapse")).fg(MUTED),
+                row(r.height - 1),
+            );
+            return;
+        }
         let wide = r.height >= 9;
         let count = self.actions().len() as u16;
         let top = r.height - count;
