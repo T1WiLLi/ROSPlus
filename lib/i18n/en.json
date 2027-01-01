@@ -1,4 +1,9 @@
 {
+  "ui.starter.static": "Static website",
+  "ui.starter.page": "Edit index.html",
+  "ui.starter.echo": "Test HTTP service",
+  "ui.starter.id": "Project name or project/env/app",
+  "ui.starter.quick": "Quick start • VPN",
   "ui.grid": " ← ↑ ↓ →  Select     Enter  Open     Esc  Back",
   "ui.logHint": " / Filter    R Refresh    PgUp / PgDn",
   "ui.jump": "Return to live output",

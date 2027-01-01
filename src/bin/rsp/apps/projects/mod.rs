@@ -22,6 +22,7 @@ impl Model for Projects {
             vec![
                 Action("plan", "projects.plan"),
                 Action("edit", "projects.edit"),
+                Action("page", "starter.page"),
                 Action("peers", "projects.peers"),
                 Action("vpn", "projects.vpn"),
                 Action("internal", "projects.internal"),
@@ -50,10 +51,16 @@ impl Model for Projects {
         Some(Action("init", "projects.new"))
     }
     fn direct(id: &str) -> Option<Action> {
-        (id == "+").then_some(Action("init", "projects.new"))
+        match id {
+            "+" => Self::extra(),
+            "static" => Some(Action("static", "starter.static")),
+            "echo" => Some(Action("echo", "starter.echo")),
+            _ => None,
+        }
     }
     fn field(op: &str) -> Option<&'static str> {
         match op {
+            "static" | "echo" => Some("starter.id"),
             "init" => Some("projects.init"),
             "secret" => Some("projects.value"),
             "vpn" => Some("projects.clients"),
@@ -70,6 +77,7 @@ impl Model for Projects {
                 | "inventory"
                 | "plan"
                 | "edit"
+                | "page"
                 | "stats"
                 | "logs"
                 | "history"
@@ -108,6 +116,19 @@ impl Model for Projects {
                         accent(),
                     ),
                 ];
+                for (id, label, icon) in [
+                    ("static", "starter.static", "▤"),
+                    ("echo", "starter.echo", "⇄"),
+                ] {
+                    rows.push(Card::new(
+                        id,
+                        icon,
+                        tr(label),
+                        tr("starter.quick"),
+                        tr("starter.id"),
+                        MINT,
+                    ));
+                }
                 let mut ids = projects::local();
                 if let Ok(lines) = &inventory {
                     for entry in lines.lines().filter_map(|s| s.split_whitespace().next()) {
@@ -139,6 +160,19 @@ impl Model for Projects {
                     ));
                 }
                 return Ok(Page::Cards(rows));
+            }
+            "static" | "echo" => {
+                let key = projects::starters::starter(op, value.trim()).map_err(err)?;
+                if op == "static" {
+                    return Ok(Page::Edit(projects::starters::index(&key).map_err(err)?));
+                }
+            }
+            "page" => {
+                let file = projects::starters::index(id).map_err(err)?;
+                if !file.is_file() {
+                    return Err(tr("starter.static").into());
+                }
+                return Ok(Page::Edit(file));
             }
             "init" | "secret" => {
                 let (key, data) = value

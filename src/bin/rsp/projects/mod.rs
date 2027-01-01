@@ -3,6 +3,7 @@ mod engine;
 pub mod model;
 mod proxy;
 mod runtime;
+pub mod starters;
 use model::*;
 pub use runtime::helper;
 use serde::{Deserialize, Serialize};
@@ -37,10 +38,10 @@ fn load(id: &str) -> Result<App> {
     file.take(65537).read_to_string(&mut text)?;
     App::parse(id, &text)
 }
-fn create(id: &str, image: &str, port: &str) -> Result<String> {
+fn create(id: &str, image: &str, port: &str, site: bool) -> Result<String> {
     use std::os::unix::fs::OpenOptionsExt;
     let file = draft(id)?;
-    let app = App::parse(
+    let mut app = App::parse(
         id,
         &format!(
             "image = {}\nport = {}\nhostname = \"{}.home.arpa\"\naccess = \"vpn\"\n",
@@ -49,6 +50,7 @@ fn create(id: &str, image: &str, port: &str) -> Result<String> {
             id.split('/').rev().collect::<Vec<_>>().join(".")
         ),
     )?;
+    app.static_site = site;
     fs::create_dir_all(file.parent().unwrap())?;
     let mut out = fs::OpenOptions::new()
         .mode(0o600)
@@ -110,6 +112,7 @@ struct Request {
     op: String,
     id: String,
     manifest: Option<App>,
+    files: Option<starters::Site>,
     secret: Option<String>,
 }
 
@@ -119,7 +122,7 @@ pub fn call(op: &str, id: &str, extra: &str) -> Result<String> {
         let image = p.next().ok_or("Expected IMAGE PORT")?;
         let port = p.next().ok_or("Expected IMAGE PORT")?;
         check(p.next().is_none(), "Expected IMAGE PORT")?;
-        return create(id, image, port);
+        return create(id, image, port, false);
     }
     let manifest = if matches!(op, "plan" | "deploy") {
         Some(load(id)?)
@@ -134,6 +137,11 @@ pub fn call(op: &str, id: &str, extra: &str) -> Result<String> {
     let request = Request {
         op: op.into(),
         id: id.into(),
+        files: if manifest.as_ref().is_some_and(|a| a.static_site) {
+            Some(starters::collect(id)?)
+        } else {
+            None
+        },
         manifest,
         secret: (op == "secret").then(|| extra.into()),
     };
@@ -161,6 +169,7 @@ pub fn call(op: &str, id: &str, extra: &str) -> Result<String> {
 
 pub fn cli(args: &[&str]) -> Result<()> {
     let text=match args{
+ [kind @ ("static"|"echo"),id]=>starters::starter(kind,id)?,
  ["init",id,image,port]=>call("init",id,&format!("{image} {port}"))?,
  ["edit",id]=>{check(Command::new("/usr/bin/nano").arg(draft(id)?).status()?.success(),"Editor failed")?;return Ok(())}
  ["secret",key]=>{
@@ -173,7 +182,7 @@ pub fn cli(args: &[&str]) -> Result<()> {
  ["memory-trial","--reboot"]=>call("memory-trial","","")?,
  [op @ ("list"|"status"|"setup"|"sleep"|"wake"|"ca"|"memory-confirm"|"memory-cancel")]=>call(op,"","")?,
  ["remove",id,"--confirm"]=>{target(id)?;call("remove",id,"")?}
- []|["help"|"--help"]=>String::from("rsp app setup | status | sleep | wake | ca | list\nrsp app memory-trial --reboot | memory-confirm | memory-cancel\nrsp app init PROJECT/ENV/APP IMAGE PORT\nrsp app edit|plan|deploy|info|logs|stats|history|stop|start|restart|rollback PROJECT/ENV/APP\nrsp app remove PROJECT/ENV/APP --confirm\nrsp app secret PROJECT/ENV/KEY < FILE"),
+ []|["help"|"--help"]=>String::from("rsp app setup | status | sleep | wake | ca | list\nrsp app memory-trial --reboot | memory-confirm | memory-cancel\nrsp app static|echo PROJECT[/ENV/APP]\nrsp app init PROJECT/ENV/APP IMAGE PORT\nrsp app edit|plan|deploy|info|logs|stats|history|stop|start|restart|rollback PROJECT/ENV/APP\nrsp app remove PROJECT/ENV/APP --confirm\nrsp app secret PROJECT/ENV/KEY < FILE"),
  _=>return Err("rsp app --help".into()),
  };
     println!("{text}");

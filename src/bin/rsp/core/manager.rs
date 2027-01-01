@@ -267,7 +267,17 @@ impl<M: Model> UiApplication for Manager<M> {
         };
         self.work = None;
         match res {
-            Ok(Page::Edit(path)) => self.request = Some(Request::Edit(path)),
+            Ok(Page::Edit(path)) => {
+                self.request = Some(Request::Edit(path));
+                if self
+                    .target
+                    .as_deref()
+                    .is_some_and(|id| M::direct(id).is_some())
+                {
+                    self.reset();
+                    self.run("list");
+                }
+            }
             Ok(Page::Rows(rows)) => self.install(rows.into_iter().map(M::card).collect()),
             Ok(Page::Cards(cards)) => self.install(cards),
             Ok(Page::Report(v)) => self.report = Some(Report::inline(v)),
