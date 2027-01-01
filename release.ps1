@@ -14,6 +14,17 @@ Copy-Item rsos.example.toml $dir
 [IO.File]::WriteAllText("$dir\COMMIT",$sha+[char]10,[Text.Encoding]::ASCII)
 if ($version -in @('0.5.0','0.6.0')) {
     & .\package-network.ps1 -Directory $dir -Version $version -Key $Key
+} elseif ($version -eq '0.6.1') {
+    $patch=Join-Path $dir 'payload'
+    if (Test-Path -LiteralPath $patch) {throw 'Unexpected payload directory'}
+    try {
+        $null=New-Item -ItemType Directory -Path $patch
+        Copy-Item -LiteralPath "$dir/rsp","$PSScriptRoot/rsp-manage" -Destination $patch
+        Copy-Item -LiteralPath "$PSScriptRoot/network" -Destination "$patch/config" -Recurse
+        & .\send-system.ps1 -Directory $patch -Version $version -Key $Key -OutFile "$dir/ROSPlus.rsp"
+    } finally {
+        if ((Resolve-Path -LiteralPath $patch).Path -eq (Join-Path $dir 'payload')) {Remove-Item -LiteralPath $patch -Recurse -Force}
+    }
 } else {
     & .\update-rsp.ps1 -IncludeManage -Key $Key -Binary "$dir\rsp" -Version $version -OutFile "$dir\ROSPlus.rsp"
 }

@@ -4,6 +4,8 @@ Open **Projects** on the SSH desktop as the initial owner. The same operations a
 
 ## Prepare the engine
 
+For the Pi 4 memory controller, use a fresh 0.6.1 image or follow the [0.6.1 trial procedure](../changelog/v0.6.1.md) after the 0.6.0 kernel update. Docker can silently ignore memory limits without this controller.
+
 Install the 0.6.0 kernel first and confirm the boot trial. Choose **Docker engine and Traefik → Install** or run `rsp app setup`. This downloads Debian Docker, Compose, SQLite and TLS tools and verifies a pinned Traefik 3.8.3 ARM64 archive. Setup starts Docker at boot. It refuses to take over an existing Docker installation. The initial installation requires internet connectivity and several hundred MiB of disk.
 
 Run `rsp app status` to check the daemon. Stop all apps before `rsp app sleep` to disable Docker, its socket and containerd. Use `rsp app wake` to enable them again. The base image leaves the engine uninstalled. Traefik starts on the first routed deployment.
