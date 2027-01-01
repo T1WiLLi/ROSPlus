@@ -9,6 +9,7 @@ use crate::plugins::popup::Popup;
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{prelude::*, widgets::*};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+mod inline;
 const BAR: Color = Color::Rgb(49, 50, 68);
 const WARN: Color = Color::Rgb(243, 139, 168);
 fn row(r: Rect, y: u16) -> Rect {
@@ -40,6 +41,7 @@ pub struct CommandWindow {
     ops: &'static [Operation],
     selected: usize,
     first: usize,
+    hits: Vec<(Rect, usize)>,
     page: Page,
     direct: bool,
     popup: Option<Popup>,
@@ -64,6 +66,7 @@ impl CommandWindow {
             ops,
             selected: 0,
             first: 0,
+            hits: vec![],
             page: Page::Menu,
             direct: false,
             popup: None,
@@ -107,7 +110,7 @@ impl CommandWindow {
             Page::Confirm => {}
             Page::Running(_) => {}
             Page::Result(report) => match k {
-                Esc | Backspace if !self.direct => self.page = Page::Menu,
+                Enter | Tab | Esc | Left | Backspace if !self.direct => self.page = Page::Menu,
                 Char('r') if self.direct => self.activate(),
                 _ => report.scroll(k),
             },
@@ -139,7 +142,7 @@ impl Program for CommandWindow {
 impl UiApplication for CommandWindow {
     fn dimensions(&self) -> (u16, u16) {
         match &self.page {
-            Page::Result(report) => report.dimensions(),
+            Page::Result(report) if self.direct => report.dimensions(),
             _ if self.ops == super::operations::MAINTENANCE => (62, 15),
             _ if self.direct => (78, 19),
             _ => (
@@ -156,7 +159,7 @@ impl UiApplication for CommandWindow {
         }
     }
     fn preferred(&mut self, width: u16) -> (u16, u16) {
-        if let Page::Result(report) = &mut self.page {
+        if let (true, Page::Result(report)) = (self.direct, &mut self.page) {
             report.preferred(width)
         } else {
             self.dimensions()
@@ -175,12 +178,19 @@ impl UiApplication for CommandWindow {
         }
     }
     fn busy(&self) -> bool {
-        self.pending()
-    }
-    fn pending(&self) -> bool {
         matches!(self.page, Page::Running(_))
     }
+    fn pending(&self) -> bool {
+        self.busy() || matches!(&self.page, Page::Result(v) if v.animating())
+    }
     fn poll(&mut self) -> Update {
+        if let Page::Result(report) = &mut self.page {
+            return if report.tick() {
+                Update::Redraw
+            } else {
+                Update::Idle
+            };
+        }
         let Page::Running(rx) = &self.page else {
             return Update::Idle;
         };
@@ -207,7 +217,11 @@ impl UiApplication for CommandWindow {
             )));
             vec![tr("error.command").into(), detail]
         });
-        self.page = Page::Result(Report::new(lines));
+        self.page = Page::Result(if self.direct {
+            Report::new(lines)
+        } else {
+            Report::inline(lines)
+        });
         Update::Redraw
     }
     fn editing(&self) -> bool {
@@ -226,6 +240,19 @@ impl UiApplication for CommandWindow {
             MouseEventKind::ScrollUp => self.input(Up),
             MouseEventKind::ScrollDown => self.input(Down),
             MouseEventKind::Down(MouseButton::Left) => match self.page {
+                Page::Result(_) if !self.direct => {
+                    if let Some(&(_, index)) = self
+                        .hits
+                        .iter()
+                        .find(|(area, _)| area.contains((e.column, e.row).into()))
+                    {
+                        self.page = Page::Menu;
+                        if index != self.selected {
+                            self.selected = index;
+                            self.activate();
+                        }
+                    }
+                }
                 Page::Result(_) if y == 0 => self.input(if self.direct { Char('r') } else { Esc }),
                 Page::Result(_) if y == r.height - 1 => {
                     self.input(if x < r.width / 2 { PageUp } else { PageDown })
@@ -245,6 +272,10 @@ impl UiApplication for CommandWindow {
     fn draw(&mut self, f: &mut Frame, r: Rect, _: &Status) {
         if r.height < 4 || r.width < 6 {
             return;
+        }
+        self.hits.clear();
+        if !self.direct && matches!(self.page, Page::Result(_) | Page::Running(_)) {
+            return self.expanded(f, r);
         }
         let op = self.active();
         let footer = row(r, r.height - 1);
@@ -349,8 +380,19 @@ mod tests {
         app.page = Page::Running(rx);
         tx.send(Ok(vec!["x".repeat(84); 16])).unwrap();
         assert!(matches!(app.poll(), Update::Redraw));
-        assert_eq!(app.preferred(100), (88, 21));
-        assert_eq!(app.preferred(70), (88, 37));
+        assert_eq!(app.preferred(100), initial);
+        assert_eq!(app.preferred(70), initial);
+        for (w, h) in [(10, 4), (62, 15)] {
+            let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+            t.draw(|f| app.draw(f, f.area(), &Status::default()))
+                .unwrap();
+            assert!(t
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .any(|c| c.symbol() == "▾"));
+        }
         app.input(KeyCode::Esc);
         assert_eq!(app.dimensions(), initial)
     }

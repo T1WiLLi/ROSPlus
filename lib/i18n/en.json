@@ -52,6 +52,7 @@
   "panel.cancel": "Esc  Cancel",
   "panel.submit": "Enter  Continue",
   "panel.back": "‹ Back",
+  "panel.collapse": "↵ Collapse   ↑↓ Scroll   Esc Back",
   "panel.empty": "No matching items",
   "panel.refresh": "Refresh",
   "jobs.busy": "Queue full. Try again shortly.",

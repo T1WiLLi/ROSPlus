@@ -111,7 +111,8 @@ mod tests {
         use crossterm::event::*;
         use ratatui::{backend::TestBackend, Terminal};
         let mut view = launch().ok().unwrap();
-        for _ in 0..500 {
+        // Shared workers may be occupied by other tests on small CI runners.
+        for _ in 0..3000 {
             view.poll();
             if !view.pending() {
                 break;

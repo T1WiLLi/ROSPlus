@@ -52,6 +52,7 @@
   "panel.cancel": "Échap  Annuler",
   "panel.submit": "Entrée  Continuer",
   "panel.back": "‹ Retour",
+  "panel.collapse": "↵ Replier   ↑↓ Défiler   Échap Retour",
   "panel.empty": "Aucun résultat",
   "panel.refresh": "Actualiser",
   "jobs.busy": "File pleine. Réessaie dans un instant.",
