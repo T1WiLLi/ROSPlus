@@ -1,76 +1,329 @@
 use super::*;
+use ratatui::widgets::{Block, Paragraph, Wrap};
+const SURFACE: Color = Color::Rgb(23, 24, 38);
+const CARD: Color = Color::Rgb(40, 42, 61);
+fn row(r: Rect, y: u16) -> Rect {
+    Rect::new(r.x, r.y + y, r.width, 1)
+}
+fn paint(f: &mut Frame, r: Rect, text: impl Into<String>, fg: Color, bg: Color) {
+    f.render_widget(Paragraph::new(text.into()).fg(fg).bg(bg), r)
+}
 impl<M: Model> Manager<M> {
+    fn button(&mut self, f: &mut Frame, r: Rect, text: &str, k: KeyCode) {
+        paint(f, r, text, accent(), BAR);
+        self.hits.push((r, Hit::Key(k)))
+    }
+    fn toolbar(&mut self, f: &mut Frame, r: Rect) {
+        let mut x = r.x;
+        if self.target.is_some() {
+            let back = tr("panel.back");
+            let n = (back.chars().count() as u16 + 2).min(r.width);
+            self.button(f, Rect::new(x, r.y, n, 1), &format!(" {back}"), Esc);
+            x += n;
+        } else if M::extra().is_some() {
+            self.button(f, Rect::new(x, r.y, 4, 1), " + ", Char('+'));
+            x += 5;
+        }
+        let right = r.right().saturating_sub(if r.width > 42 { 16 } else { 4 });
+        if x < right {
+            if self.target.is_some() {
+                paint(
+                    f,
+                    Rect::new(x, r.y, right - x, 1),
+                    format!(
+                        "  {}",
+                        self.selected_card().map(|c| c.title.as_str()).unwrap_or("")
+                    ),
+                    TEXT,
+                    SURFACE,
+                );
+            } else {
+                let label = if !self.filter && self.query.is_empty() {
+                    tr("common.filter")
+                } else {
+                    &self.query
+                };
+                let cursor = if self.filter { "▏" } else { "" };
+                self.button(
+                    f,
+                    Rect::new(x, r.y, right - x, 1),
+                    &format!("  /  {label}{cursor}"),
+                    Char('/'),
+                );
+            }
+        }
+        let refresh = if r.width > 42 {
+            format!("  R  {}", tr("panel.refresh"))
+        } else {
+            " R ".to_string()
+        };
+        self.button(
+            f,
+            Rect::new(right, r.y, r.right() - right, 1),
+            &refresh,
+            if self.filter { Enter } else { Char('r') },
+        );
+    }
+    fn form(&mut self, f: &mut Frame, r: Rect, a: Action) {
+        let again = self.repeat.is_some();
+        let prompt = tr(if again {
+            "common.repeat"
+        } else {
+            M::field(a.0).unwrap_or("common.confirm_operation")
+        });
+        paint(f, row(r, 0), format!(" ‹  {}", tr(a.1)), accent(), BAR);
+        self.hits.push((row(r, 0), Hit::Key(Esc)));
+        let y = (r.height / 2).max(2).min(r.height - 2);
+        f.render_widget(
+            Paragraph::new(prompt).wrap(Wrap { trim: true }).fg(TEXT),
+            Rect::new(r.x, r.y + 1, r.width, y - 1),
+        );
+        let text = if a.0 == "url" || M::secret(a.0) {
+            "•".repeat(self.value.chars().count().min(16))
+        } else {
+            self.value.clone()
+        };
+        let tail = text
+            .chars()
+            .rev()
+            .take(r.width.saturating_sub(4) as usize)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<String>();
+        paint(f, row(r, y), format!("  {tail}▏"), MINT, CARD);
+        let [cancel, ok] = Layout::horizontal([Constraint::Percentage(45), Constraint::Fill(1)])
+            .areas(row(r, r.height - 1));
+        self.button(f, cancel, tr("panel.cancel"), Esc);
+        self.button(f, ok, tr("panel.submit"), Enter);
+    }
+    fn navigation(&mut self, f: &mut Frame, r: Rect, wide: bool) {
+        let n = self.shown.len();
+        let idx = if self.target.is_some() {
+            self.previous
+        } else {
+            self.list.idx
+        };
+        let count = r.height as usize;
+        if self.target.is_none() {
+            self.list.viewport(n, count);
+        }
+        self.nav_top = self
+            .nav_top
+            .min(idx)
+            .max((idx + 1).saturating_sub(count))
+            .min(n.saturating_sub(count));
+        f.render_widget(Block::new().bg(SURFACE), r);
+        if n == 0 && !self.pending() {
+            paint(f, row(r, 0), tr("panel.empty"), MUTED, SURFACE)
+        }
+        for (y, (pos, &i)) in self
+            .shown
+            .iter()
+            .enumerate()
+            .skip(self.nav_top)
+            .take(count)
+            .enumerate()
+        {
+            let c = &self.rows[i];
+            let area = row(r, y as u16);
+            let sel = pos == idx;
+            let bg = if sel { BAR } else { SURFACE };
+            let cursor = if sel { "▌" } else { " " };
+            let tag = if !wide
+                && c.badge.chars().count() + c.title.chars().count() + 7 <= r.width as usize
+            {
+                format!("  {}", c.badge)
+            } else if c.badge.starts_with(['●', '○', '?']) {
+                format!(" {}", c.badge.chars().next().unwrap())
+            } else {
+                String::new()
+            };
+            let space = (r.width as usize).saturating_sub(5 + tag.chars().count());
+            let short: String = if c.title.chars().count() > space && space > 1 {
+                format!("{}…", c.title.chars().take(space - 1).collect::<String>())
+            } else {
+                c.title.chars().take(space).collect()
+            };
+            let label = Line::from(vec![
+                Span::styled(
+                    format!("{cursor} {} ", c.icon),
+                    Style::default().fg(if sel { accent() } else { c.tone }),
+                ),
+                Span::styled(
+                    short,
+                    Style::default().fg(if sel { Color::White } else { TEXT }),
+                ),
+                Span::styled(tag, Style::default().fg(c.tone)),
+            ]);
+            f.render_widget(Paragraph::new(label).bg(bg), area);
+            self.hits.push((area, Hit::Nav(pos)));
+        }
+    }
+    fn details(&mut self, f: &mut Frame, mut r: Rect, wide: bool) {
+        let Some(c) = self.selected_card() else {
+            return;
+        };
+        let direct = M::direct(&c.id);
+        let actions = if let Some(a) = direct {
+            vec![a]
+        } else {
+            self.actions(&c.id)
+        };
+        let focused = self.target.is_some();
+        if wide {
+            let title = format!(" {}  {}", c.icon, c.title);
+            paint(f, row(r, 0), title, accent(), CARD);
+            paint(f, row(r, 1), format!(" {}", c.badge), c.tone, CARD);
+            let text = if c.detail.is_empty() {
+                M::subtitle(&c.id)
+            } else {
+                c.detail.clone()
+            };
+            f.render_widget(
+                Paragraph::new(text)
+                    .wrap(Wrap { trim: true })
+                    .fg(MUTED)
+                    .bg(CARD),
+                Rect::new(r.x, r.y + 2, r.width, 2),
+            );
+            paint(
+                f,
+                row(r, 4),
+                format!(" {}  ─────  {}", tr("panel.actions"), actions.len()),
+                if focused { accent() } else { MUTED },
+                BG,
+            );
+            r.y += 5;
+            r.height -= 5;
+        } else {
+            paint(
+                f,
+                Rect::new(r.x, r.y - 1, r.width, 1),
+                format!(" {}  {}", c.badge, c.detail),
+                c.tone,
+                SURFACE,
+            );
+        }
+        let stride = if r.height as usize >= actions.len() * 2 {
+            2
+        } else {
+            1
+        };
+        let page = (r.height as usize / stride).max(1);
+        if focused {
+            self.list.viewport(actions.len(), page);
+        }
+        let top = if focused { self.list.top } else { 0 };
+        for (n, (i, action)) in actions.iter().enumerate().skip(top).take(page).enumerate() {
+            let active = focused && i == self.list.idx;
+            let danger = matches!(
+                action.0,
+                "delete"
+                    | "revoke"
+                    | "remove"
+                    | "peer-remove"
+                    | "guard-off"
+                    | "vpn-off"
+                    | "firewall-off"
+                    | "public"
+            );
+            let fg = if danger {
+                PINK
+            } else if active {
+                accent()
+            } else {
+                TEXT
+            };
+            let prefix = if active {
+                "▸"
+            } else if danger {
+                "!"
+            } else if M::field(action.0).is_some() {
+                "✎"
+            } else {
+                "›"
+            };
+            let area = row(r, (n * stride) as u16);
+            paint(
+                f,
+                area,
+                format!(" {prefix}  {}", tr(action.1)),
+                fg,
+                if active { BAR } else { CARD },
+            );
+            self.hits.push((area, Hit::Action(i)));
+        }
+    }
     pub(super) fn render(&mut self, f: &mut Frame, r: Rect, _: &Status) {
+        self.hits.clear();
+        if r.height < 4 || r.width < 12 {
+            return;
+        }
         if let Some(report) = &mut self.report {
             report.draw(f, r, &format!(" ‹ {}", tr(M::TITLE)), tr("common.back"));
             return;
         }
-        let (mut title, mut sub, mut lines) = if let Some(id) = &self.target {
-            (
-                format!(" ‹ {id}"),
-                M::subtitle(id),
-                M::actions(id)
-                    .iter()
-                    .map(|a| {
-                        Line::from(format!("  › {}", tr(a.1))).fg(match a.0 {
-                            "delete" | "revoke" => PINK,
-                            "key-only" | "password-only" | "either" => MINT,
-                            _ => TEXT,
-                        })
-                    })
-                    .collect(),
-            )
+        f.render_widget(Block::new().bg(BG), r);
+        if let Some(a) = self.action.clone() {
+            self.form(f, r, a);
+            return;
+        }
+        self.toolbar(f, row(r, 0));
+        let wide = r.width >= 68 && r.height >= 10;
+        let body = Rect::new(r.x, r.y + 2, r.width, r.height - 3);
+        let focused = self.target.is_some();
+        let mut hint = if focused {
+            tr("panel.choose")
         } else {
-            let extra = if M::extra().is_some() { "[+]  " } else { "" };
-            (
-                format!(
-                    " [r] {extra}/ {}{}",
-                    if !self.filter && self.query.is_empty() {
-                        tr("common.filter")
-                    } else {
-                        &self.query
-                    },
-                    if self.filter { "▏" } else { "" }
-                ),
-                tr(M::HEADER).to_owned(),
-                self.shown
-                    .iter()
-                    .map(|&i| {
-                        let row = &self.rows[i];
-                        Line::from(row.1.clone()).fg(row.2)
-                    })
-                    .collect::<Vec<_>>(),
-            )
+            tr("panel.navigate")
         };
-        if let Some(a) = &self.action {
-            title = format!(" ‹ {}", tr(a.1));
-            sub = if self.repeat.is_some() {
-                tr("common.repeat").into()
-            } else {
-                tr(M::field(a.0).unwrap_or("common.confirm_operation")).into()
-            };
-            let value = if a.0 == "url" || M::secret(a.0) {
-                "•".repeat(self.value.len().min(16))
-            } else {
-                self.value.clone()
-            };
-            lines = vec![
-                Line::from(format!(" {value}▏")).fg(MINT),
-                Line::from(" Esc   ·   Enter ↵"),
-            ];
+        if self.filter {
+            hint = tr("panel.submit")
+        }
+        if !self.list.notice.is_empty() {
+            hint = &self.list.notice;
+        }
+        paint(f, row(r, r.height - 1), format!(" {hint}"), MUTED, SURFACE);
+        if wide {
+            let left = (r.width / 3).clamp(23, 36);
+            let nav = Rect::new(body.x, body.y, left, body.height);
+            let right = Rect::new(
+                body.x + left + 1,
+                body.y,
+                body.width - left - 1,
+                body.height,
+            );
+            paint(
+                f,
+                row(r, 1),
+                format!(" {}   ·   {}", tr(M::TITLE), self.shown.len()),
+                MUTED,
+                BG,
+            );
+            self.navigation(f, nav, true);
+            self.details(f, right, true);
+        } else if focused {
+            self.details(f, body, false)
+        } else {
+            paint(f, row(r, 1), format!(" {}", tr(M::TITLE)), MUTED, BG);
+            self.navigation(f, body, false)
+        }
+        if self.rows.is_empty() && !self.pending() && wide {
+            paint(f, row(r, 2), tr(M::HEADER), MUTED, SURFACE);
+            paint(f, row(r, 3), tr("panel.empty"), TEXT, SURFACE);
         }
         if self.pending() {
-            title = format!(
-                " ◷  {}  ·  {} s",
-                tr(self.operation),
-                self.started.elapsed().as_secs()
+            let secs = self.started.elapsed().as_secs();
+            paint(
+                f,
+                row(r, 0),
+                format!(" ◷  {secs}s  ·  {}", tr(self.operation)),
+                accent(),
+                BAR,
             );
-            sub = tr("jobs.hint").into();
-        }
-        self.list.draw(f, r, title, sub, lines);
-        if self.pending() && !r.is_empty() {
-            self.progress
-                .draw(f, Rect::new(r.x, r.bottom() - 1, r.width, 1));
+            paint(f, row(r, 1), tr("jobs.hint"), MUTED, SURFACE);
+            self.progress.draw(f, row(r, r.height - 1));
         }
     }
 }

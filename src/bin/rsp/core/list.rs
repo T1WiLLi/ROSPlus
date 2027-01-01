@@ -21,6 +21,16 @@ pub struct ListState {
     pub notice: String,
 }
 impl ListState {
+    pub fn viewport(&mut self, len: usize, page: usize) {
+        self.len = len;
+        self.page = page.max(1);
+        self.idx = self.idx.min(len.saturating_sub(1));
+        self.top = self
+            .top
+            .min(self.idx)
+            .max((self.idx + 1).saturating_sub(self.page))
+            .min(len.saturating_sub(self.page));
+    }
     pub fn navigate(&mut self, k: KeyCode) {
         use KeyCode::*;
         let last = self.len.saturating_sub(1);
