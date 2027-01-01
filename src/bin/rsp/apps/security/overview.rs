@@ -52,6 +52,10 @@ fn cards(lines: &[String], timer: Option<bool>, dns: Option<bool>) -> Vec<Card> 
     };
     let private = flag(has("SSH   VPN only"), has("SSH   LAN"));
     let ufw = flag(has("Status: active"), has("Status: inactive"));
+    let managed = has("UFW   managed");
+    let web = lines.iter().any(|line| {
+        line.contains("80,443/tcp") && line.contains("ALLOW") && line.ends_with("# ROSPlus-Web")
+    });
     let peers = lines
         .iter()
         .filter(|s| matches!(s.split_whitespace().nth(1), Some("admin" | "app")))
@@ -81,7 +85,15 @@ fn cards(lines: &[String], timer: Option<bool>, dns: Option<bool>) -> Vec<Card> 
             "ufw",
             "▤",
             ufw,
-            format!("{}  ·  {rules}", tr("shield.rules")),
+            match ufw {
+                Some(false) => format!("{}\n{}", tr("web.defaults"), tr("web.private")),
+                Some(true) => format!(
+                    "{} · {rules}\n{}",
+                    tr("shield.rules"),
+                    tr(if web { "web.present" } else { "web.absent" })
+                ),
+                None => tr("shield.refresh").into(),
+            },
         ),
         ("ssh", "⌂", private, tr("shield.sshInfo").into()),
         (
@@ -156,6 +168,24 @@ fn cards(lines: &[String], timer: Option<bool>, dns: Option<bool>) -> Vec<Card> 
             }
             _ => {}
         }
+        if id == "ufw" {
+            if ufw != Some(false) || trial || managed {
+                card.hidden.push("firewall-on");
+            }
+            if ufw != Some(true) || !managed || trial {
+                card.hidden.extend([
+                    "web-on",
+                    "web-off",
+                    "allow",
+                    "deny",
+                    "unallow",
+                    "undeny",
+                    "firewall-off",
+                ]);
+            } else {
+                card.hidden.push(if web { "web-on" } else { "web-off" });
+            }
+        }
         out.push(card);
     }
     out
@@ -163,6 +193,22 @@ fn cards(lines: &[String], timer: Option<bool>, dns: Option<bool>) -> Vec<Card> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn public_web_requires_confirmed_management_and_ignores_private_https() {
+        let mut lines = vec![
+            "Status: active".to_string(),
+            "[ 1] 10.77.0.1 443/tcp on rsp0 ALLOW IN Anywhere".into(),
+        ];
+        assert!(cards(&lines, None, None)[3].hidden.contains(&"web-on"));
+        lines.push("UFW   managed".into());
+        assert!(!cards(&lines, None, None)[3].hidden.contains(&"web-on"));
+        lines.push("[ 2] 80,443/tcp ALLOW IN Anywhere # ROSPlus-Web".into());
+        let web = cards(&lines, None, None);
+        assert!(web[3].hidden.contains(&"web-on"));
+        assert!(!web[3].hidden.contains(&"web-off"));
+        lines.push("Trial   firewall   5 min".into());
+        assert!(cards(&lines, None, None)[3].hidden.contains(&"web-off"));
+    }
     #[test]
     fn distinguishes_active_disabled_and_unknown() {
         let lines = vec![
