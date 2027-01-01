@@ -23,7 +23,9 @@ impl Desk {
             return true;
         }
         if self.menu == Some(Menu::Search) {
+            self.hover = None;
             let found = self.matches();
+            let cols = super::launcher::columns(a);
             let n = found.len().max(1);
             match k.code {
                 Esc => self.menu = None,
@@ -32,8 +34,24 @@ impl Desk {
                         return self.command(Cmd::Open(i), a);
                     }
                 }
-                Up => self.selected = (self.selected + n - 1) % n,
-                Down => self.selected = (self.selected + 1) % n,
+                Left | BackTab => self.selected = (self.selected + n - 1) % n,
+                Right | Tab => self.selected = (self.selected + 1) % n,
+                Up => {
+                    self.selected = if self.selected >= cols {
+                        self.selected - cols
+                    } else {
+                        (self.selected % cols + (n - 1) / cols * cols).min(n - 1)
+                    }
+                }
+                Down => {
+                    self.selected = if self.selected + cols < n {
+                        self.selected + cols
+                    } else {
+                        self.selected % cols
+                    }
+                }
+                Home => self.selected = 0,
+                End => self.selected = n - 1,
                 Backspace => {
                     self.query.pop();
                     self.selected = 0

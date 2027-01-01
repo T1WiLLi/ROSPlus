@@ -20,7 +20,7 @@ impl Desk {
             Menu::Notifications => return self.draw_inbox(f, a),
             Menu::Calendar => (29, 12, tr("common.calendar")),
             Menu::Start => (48, 14, tr("common.profile_alt")),
-            Menu::Search => (38, APPS.len() as u16 + 4, tr("common.applications")),
+            Menu::Search => return self.launcher(f, a),
             Menu::Context(..) => (25, 6, tr("common.window")),
             Menu::Help => (56, 14, tr("common.shortcuts")),
             Menu::Quit => (44, 6, tr("common.end_session")),
@@ -57,31 +57,7 @@ impl Desk {
         let w = p.width - 2;
         let acc = apps::accent();
         match m {
-            Menu::Search => {
-                f.render_widget(
-                    Paragraph::new(format!(" / {}▏", self.query)).fg(acc).bg(HI),
-                    Rect::new(x, y, w, 1),
-                );
-                let results = self.matches();
-                if results.is_empty() {
-                    center(f, Rect::new(x, y + 3, w, 1), tr("common.no_results"), DIM)
-                }
-                let page = p.height as usize - 4;
-                let first = (self.selected + 1).saturating_sub(page);
-                for (j, i) in results.into_iter().skip(first).take(page).enumerate() {
-                    let r = Rect::new(x, y + 2 + j as u16, w, 1);
-                    if j + first == self.selected {
-                        fill(f, r, HI)
-                    }
-                    self.button(
-                        f,
-                        r,
-                        &format!("{}  {}", APPS[i].sign, name(i)),
-                        APPS[i].color,
-                        Cmd::Open(i),
-                    );
-                }
-            }
+            Menu::Search => unreachable!(),
             Menu::Start => {
                 for (n, line) in self.profile.iter().take(6).enumerate() {
                     f.render_widget(
