@@ -7,6 +7,20 @@ pub fn launch() -> crate::plugins::Launch {
 impl Model for Projects {
     const TITLE: &'static str = "app.projects";
     const HEADER: &'static str = "projects.header";
+    fn tabs(id: &str) -> &'static [&'static str] {
+        if id.contains('/') {
+            &["ship.overview", "ship.deployments", "ship.settings"]
+        } else {
+            &[]
+        }
+    }
+    fn section(op: &str) -> usize {
+        match op {
+            "deploy" | "history" | "rollback" | "watch" | "unwatch" | "remove" => 1,
+            "edit" | "page" | "peers" | "vpn" | "internal" | "public" => 2,
+            _ => 0,
+        }
+    }
     fn actions(id: &str) -> Vec<Action> {
         if id == "Docker" {
             vec![
@@ -27,7 +41,10 @@ impl Model for Projects {
                 Action("vpn", "projects.vpn"),
                 Action("internal", "projects.internal"),
                 Action("public", "projects.public"),
+                Action("console", "ship.console"),
                 Action("deploy", "projects.deploy"),
+                Action("watch", "ship.watch"),
+                Action("unwatch", "ship.unwatch"),
                 Action("info", "projects.info"),
                 Action("stats", "projects.stats"),
                 Action("logs", "projects.logs"),
@@ -53,6 +70,8 @@ impl Model for Projects {
     fn direct(id: &str) -> Option<Action> {
         match id {
             "+" => Self::extra(),
+            "github" => Some(Action("github", "ship.github")),
+            "import" => Some(Action("import", "ship.import")),
             "static" => Some(Action("static", "starter.static")),
             "echo" => Some(Action("echo", "starter.echo")),
             _ => None,
@@ -61,6 +80,8 @@ impl Model for Projects {
     fn field(op: &str) -> Option<&'static str> {
         match op {
             "static" | "echo" => Some("starter.id"),
+            "github" => Some("ship.repo"),
+            "import" => Some("ship.file"),
             "init" => Some("projects.init"),
             "secret" => Some("projects.value"),
             "vpn" => Some("projects.clients"),
@@ -117,6 +138,8 @@ impl Model for Projects {
                     ),
                 ];
                 for (id, label, icon) in [
+                    ("github", "ship.github", "↗"),
+                    ("import", "ship.import", "▦"),
                     ("static", "starter.static", "▤"),
                     ("echo", "starter.echo", "⇄"),
                 ] {
@@ -125,7 +148,7 @@ impl Model for Projects {
                         icon,
                         tr(label),
                         tr("starter.quick"),
-                        tr("starter.id"),
+                        tr(Self::field(id).unwrap()),
                         MINT,
                     ));
                 }
@@ -150,14 +173,28 @@ impl Model for Projects {
                         None if inventory.is_err() => tr("shield.unknown").into(),
                         None => tr("panel.draft").into(),
                     };
-                    rows.push(Card::new(
+                    let draft = projects::load(&id).ok();
+                    let detail = draft
+                        .as_ref()
+                        .map(|a| {
+                            format!(
+                                "{:?} · {}\n{} × {} MiB · {} CPU · :{}",
+                                a.access, a.hostname, a.replicas, a.memory_mib, a.cpu, a.port
+                            )
+                        })
+                        .unwrap_or_else(|| tr("projects.help").into());
+                    let mut card = Card::new(
                         &id,
                         "◇",
                         &id,
                         &badge,
-                        tr("projects.help"),
+                        &detail,
                         if live.is_some() { MINT } else { MUTED },
-                    ));
+                    );
+                    if !draft.is_some_and(|a| a.static_site) {
+                        card.hidden.push("page");
+                    }
+                    rows.push(card);
                 }
                 return Ok(Page::Cards(rows));
             }
@@ -166,6 +203,19 @@ impl Model for Projects {
                 if op == "static" {
                     return Ok(Page::Edit(projects::starters::index(&key).map_err(err)?));
                 }
+            }
+            "console" => return Ok(Page::Console(id.to_owned())),
+            "github" => {
+                let args: Vec<_> = value.split_whitespace().collect();
+                let [app, repo, port] = args.as_slice() else {
+                    return Err(tr("ship.repo").into());
+                };
+                let path = projects::delivery::github(app, repo, port).map_err(err)?;
+                return Ok(Page::Report(vec![path, tr("ship.copy").into()]));
+            }
+            "import" => {
+                let (scope, path) = value.split_once(' ').ok_or(tr("ship.file"))?;
+                projects::delivery::import(scope, path).map_err(err)?;
             }
             "page" => {
                 let file = projects::starters::index(id).map_err(err)?;

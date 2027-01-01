@@ -62,6 +62,14 @@ impl<M: Model> Manager<M> {
             }
             return;
         }
+        if let (Some(id), Char(n @ '1'..='9')) = (&self.target, k) {
+            let i = n as usize - '1' as usize;
+            if i < M::tabs(id).len() {
+                self.section = i;
+                self.list = ListState::default();
+                return;
+            }
+        }
         if self.columns == 2 {
             if let Some(id) = &self.target {
                 let idx = self.list.idx;

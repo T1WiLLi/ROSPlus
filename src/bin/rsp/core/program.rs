@@ -78,6 +78,7 @@ pub trait UiApplication: Program {
 }
 pub enum Request {
     ReloadDesktop,
+    Console(String),
     Edit(std::path::PathBuf),
     Copy(String),
 }

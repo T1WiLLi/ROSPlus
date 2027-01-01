@@ -15,4 +15,4 @@ pub struct Entry {
     pub launch: fn() -> Launch,
 }
 include!(concat!(env!("OUT_DIR"), "/apps.rs"));
-pub use app_1::editor;
+pub use app_1::{console, editor};
