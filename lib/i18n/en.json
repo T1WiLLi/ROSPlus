@@ -11,7 +11,7 @@
   "draft.mount": "/data   /app/data   /var/lib/app   •   off",
   "ship.connect": "Enable Cloudflare Tunnel",
   "ship.disconnect": "Stop Cloudflare Tunnel",
-  "ship.lan": "LAN only · HTTPS 8443",
+  "ship.lan": "LAN only · HTTPS 443",
   "ship.ip": "Server LAN IPv4 • clients on the same /24 only",
   "ship.token": "Managed tunnel token • requires cloudflared",
   "ship.dns": "Publish Cloudflare DNS",

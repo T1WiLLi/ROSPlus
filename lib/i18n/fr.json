@@ -11,7 +11,7 @@
   "draft.mount": "/data   /app/data   /var/lib/app   •   off",
   "ship.connect": "Activer Cloudflare Tunnel",
   "ship.disconnect": "Arrêter Cloudflare Tunnel",
-  "ship.lan": "Réseau local · HTTPS 8443",
+  "ship.lan": "Réseau local · HTTPS 443",
   "ship.ip": "IPv4 locale du serveur • clients du même /24",
   "ship.token": "Jeton du tunnel géré • nécessite cloudflared",
   "ship.dns": "Publier le DNS Cloudflare",

@@ -4,6 +4,7 @@ set -euo pipefail
 umask 077
 cd /var/lib/rosplus-apps
 state=/var/lib/rosplus-network
+source /etc/rosplus/config/security.sh
 cfg=/etc/rosplus/ingress
 unit=/etc/systemd/system/rsp-ingress.service
 install -d -m700 "$state"
@@ -17,6 +18,7 @@ if [[ -e $state/enabled ]]; then
     source /etc/rosplus/config/vpn.sh
     dns_reload
 fi
+if [[ ! -s lan-hosts ]]; then lan_firewall ""; fi
 if [[ ! -s app-hosts && ! -s lan-hosts && $1 != tunnel ]]; then exit 0; fi
 if ! id rsp-ingress >/dev/null 2>&1; then
     useradd -r -U -M -s /usr/sbin/nologin rsp-ingress
@@ -35,7 +37,7 @@ fi
 if [[ -s lan-hosts ]]; then
     read -r lan_ip lan_name <lan-hosts
     ip -4 -o addr show scope global | awk -v ip="$lan_ip" '$2 ~ /^(eth|en|wl)/ && $4 == ip "/24" {found=1} END{exit !found}'
-    args+=("--entrypoints.lan.address=$lan_ip:8443")
+    args+=("--entrypoints.lan.address=$lan_ip:443")
 fi
 if [[ -s app-hosts || -s lan-hosts ]]; then
     if [[ ! -s ca.key ]]; then
@@ -78,13 +80,14 @@ for attempt in {1..20}; do
     sleep 0.5
     systemctl is-active -q rsp-ingress || continue
     if [[ -s lan-hosts ]]; then
-        curl -s --cacert ca.crt --max-time 2 --resolve "$lan_name:8443:$lan_ip" "https://$lan_name:8443/" -o /dev/null || continue
+        curl -s --cacert ca.crt --max-time 2 --resolve "$lan_name:443:$lan_ip" "https://$lan_name/" -o /dev/null || continue
     fi
     if [[ -s app-hosts ]]; then
         host=$(awk 'NR==1 {print $2}' app-hosts)
         curl -s --cacert ca.crt --max-time 2 --resolve "$host:443:10.77.0.1" "https://$host/" -o /dev/null || continue
     fi
     if [[ $1 == tunnel ]]; then curl -s --max-time 2 http://127.0.0.1:9080/ -o /dev/null || continue; fi
+    if [[ -s lan-hosts ]]; then lan_firewall lan-hosts; fi
     exit 0
 done
 echo 'Traefik failed to start. Check rsp-ingress.service.' >&2
