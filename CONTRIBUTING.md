@@ -84,6 +84,12 @@ Notification::new("app.settings", Level::Success, "common.image_saved").send()?;
 
 The same API works in background workers running as the user. Choose Info, Success, Warning or Error. Use `.detail("v1.2.3")` for a public value. Emit once per state transition. History is limited to 100 entries per Linux account. Use a confirmation dialog for actions that need a decision.
 
+## Responsive desktop apps
+
+Use `Page::Cards` for manager screens with a current state and related actions. Keep stable identifiers separate from translated labels. Show an unknown state when a probe fails. Check both the split view and the compact keyboard and mouse fallback.
+
+Keep filesystem scans, subprocesses and network probes out of drawing and input handlers. Submit independent work through `core::workers::submit` and poll for completion on the desktop thread. Keep the last good view while refreshing, prevent repeated mutations and discard obsolete results. Use elapsed time and indeterminate progress when there is no measurable total. Cancelling a view does not undo a running operation.
+
 ## Verify a release
 
 Download all six assets into one directory. Use the signer file from a trusted checkout and adjust its path if necessary. Both commands must succeed.
