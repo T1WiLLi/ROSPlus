@@ -1,0 +1,90 @@
+use super::*;
+impl<M: Model> Manager<M> {
+    pub(super) fn input(&mut self, k: KeyCode) {
+        if self.work.is_some() {
+            self.list.navigate(k);
+            return;
+        }
+        if let Some(report) = &mut self.report {
+            match k {
+                Esc | Backspace | Left => self.report = None,
+                _ => report.scroll(k),
+            }
+            return;
+        }
+        if self.action.is_some() || self.filter {
+            let field = self.action.is_some();
+            let text = if field {
+                &mut self.value
+            } else {
+                &mut self.query
+            };
+            match k {
+                Esc => {
+                    self.repeat = None;
+                    text.clear();
+                    self.action = None;
+                    self.filter = false
+                }
+                Enter => {
+                    if field {
+                        self.confirm()
+                    } else {
+                        self.filter = false
+                    }
+                    return;
+                }
+                Backspace => {
+                    text.pop();
+                }
+                Char(c) if !c.is_control() && text.len() < if field { 2048 } else { 64 } => {
+                    text.push(c)
+                }
+                _ => {}
+            }
+            if !field {
+                self.search()
+            }
+            return;
+        }
+        match k {
+            Esc | Backspace | Left => {
+                if self.target.is_some() {
+                    self.reset();
+                    if self.stay {
+                        self.run("list")
+                    }
+                } else {
+                    self.query.clear();
+                    self.search()
+                }
+            }
+            Char('/') if self.target.is_none() => self.filter = true,
+            Char('r') if self.target.is_none() => self.run("list"),
+            Char('+') if self.target.is_none() => {
+                if let Some(a) = M::extra() {
+                    self.choose(a)
+                }
+            }
+            Enter | Right => {
+                if let Some(id) = &self.target {
+                    if let Some(a) = M::actions(id).get(self.list.idx) {
+                        self.choose(a.clone())
+                    }
+                } else if let Some(&i) = self.shown.get(self.list.idx) {
+                    let id = self.rows[i].0.clone();
+                    self.previous = self.list.idx;
+                    self.target = Some(id.clone());
+                    self.list = ListState::default();
+                    if let Some(a) = M::direct(&id) {
+                        self.choose(a);
+                        if self.action.is_none() {
+                            self.reset()
+                        }
+                    }
+                }
+            }
+            _ => self.list.navigate(k),
+        }
+    }
+}

@@ -1,4 +1,8 @@
 {
+  "jobs.busy": "Queue full. Try again shortly.",
+  "jobs.loading": "Refreshing",
+  "jobs.hint": "You can switch windows while this runs.",
+  "jobs.running": "In progress",
   "projects.header": "Projects   /   Environments   /   Apps     + New",
   "projects.engine": "Docker engine and Traefik",
   "projects.new": "Create VPN app",

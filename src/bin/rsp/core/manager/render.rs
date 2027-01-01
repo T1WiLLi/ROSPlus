@@ -60,8 +60,17 @@ impl<M: Model> Manager<M> {
             ];
         }
         if self.pending() {
-            title = " …".into()
+            title = format!(
+                " ◷  {}  ·  {} s",
+                tr(self.operation),
+                self.started.elapsed().as_secs()
+            );
+            sub = tr("jobs.hint").into();
         }
-        self.list.draw(f, r, title, sub, lines)
+        self.list.draw(f, r, title, sub, lines);
+        if self.pending() && !r.is_empty() {
+            self.progress
+                .draw(f, Rect::new(r.x, r.bottom() - 1, r.width, 1));
+        }
     }
 }

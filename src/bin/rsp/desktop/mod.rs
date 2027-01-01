@@ -8,6 +8,7 @@ mod menus;
 mod notifications;
 mod pointer;
 mod render;
+mod sampler;
 mod session;
 mod sixel;
 mod taskbar;
@@ -264,10 +265,8 @@ fn desktop(resume: bool, failed: bool) -> io::Result<bool> {
             ));
         }
     }
-    let mut meter = Meter::default();
-    meter.sample();
-    std::thread::sleep(Duration::from_millis(110));
-    let mut s = meter.sample();
+    let mut meter = sampler::Sampler::new();
+    let mut s = Meter::default().sample();
     d.history.push(s.cpu as u64);
     let mut next = Instant::now() + Duration::from_secs(2);
     let mut dirty = true;
@@ -296,10 +295,15 @@ fn desktop(resume: bool, failed: bool) -> io::Result<bool> {
         });
         if Instant::now() >= next {
             d.center.refresh();
-            s = meter.sample();
+            meter.request();
+            next = Instant::now() + Duration::from_secs(2);
+            dirty = true;
+        }
+        needs_poll |= meter.pending;
+        if let Some(sample) = meter.poll() {
+            s = sample;
             d.history.insert(0, s.cpu as u64);
             d.history.truncate(180);
-            next = Instant::now() + Duration::from_secs(2);
             dirty = true
         }
         if d.modal.is_none() && d.menu.is_none() {
@@ -352,9 +356,8 @@ fn desktop(resume: bool, failed: bool) -> io::Result<bool> {
             }
             continue;
         }
-        if d.wins.iter().any(|w| w.view.exclusive()) {
-            continue;
-        }
+        // Confirmation is modal. During the job, other windows remain interactive.
+        // handle_request still checks for other windows before replacing this session.
         let ok = match ev {
             Event::Key(k) => d.key(k, a, &s),
             Event::Mouse(e) if d.mouse && a.width >= 40 && a.height >= 13 => d.mouse(e, a, &s),

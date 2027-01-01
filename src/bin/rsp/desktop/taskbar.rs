@@ -147,7 +147,11 @@ impl Desk {
             fill(f, r, FACE);
             self.button(f, r, &label, GREEN, Cmd::Open(10));
         }
-        let buttons: Vec<_> = self.wins.iter().map(|w| (w.kind, w.id, w.mini)).collect();
+        let buttons: Vec<_> = self
+            .wins
+            .iter()
+            .map(|w| (w.kind, w.id, w.mini, w.view.busy()))
+            .collect();
         let active = self.active().map(|i| self.wins[i].id);
         let tasks = buttons;
         let width = if side {
@@ -155,7 +159,7 @@ impl Desk {
         } else {
             ((end - pos) / tasks.len().max(1) as u16).clamp(3, 14)
         };
-        for (k, id, mini) in tasks {
+        for (k, id, mini, busy) in tasks {
             if pos + if side { 1 } else { width } > end {
                 break;
             }
@@ -165,7 +169,9 @@ impl Desk {
                 Rect::new(pos, y, width, 1)
             };
             let current = Some(id) == active;
-            let sign = if id == 0 {
+            let sign = if busy {
+                "◷"
+            } else if id == 0 {
                 APPS[k].sign
             } else if mini {
                 "○"
@@ -185,6 +191,8 @@ impl Desk {
             };
             let label = if width > title.chars().count() as u16 + 2 {
                 format!("{sign} {title}")
+            } else if busy {
+                format!("◷{}", APPS[k].sign)
             } else if k == 0 && id > 0 {
                 format!(">{id}")
             } else {

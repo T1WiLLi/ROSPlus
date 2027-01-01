@@ -106,12 +106,12 @@ impl Updates {
         self.installing = false;
         self.state = match result {
             Ok(State::Done) => {
-                let _ = Notification::new("app.updates", Level::Success, "upgrade.done").send();
+                Notification::new("app.updates", Level::Success, "upgrade.done").post();
                 State::Done
             }
             Ok(v) => v,
             Err(message) => {
-                let _ = Notification::new("app.updates", Level::Error, "upgrade.failed").send();
+                Notification::new("app.updates", Level::Error, "upgrade.failed").post();
                 State::Error(message)
             }
         }
@@ -130,7 +130,7 @@ impl UiApplication for Updates {
         !self.installing && !self.advanced.as_ref().is_some_and(|v| v.pending())
     }
     fn exclusive(&self) -> bool {
-        self.installing || self.restart || (self.popup.is_some() && self.advanced.is_none())
+        self.popup.is_some() && self.advanced.is_none()
     }
     fn take_request(&mut self) -> Option<Request> {
         std::mem::take(&mut self.restart).then_some(Request::ReloadDesktop)
@@ -153,6 +153,9 @@ impl UiApplication for Updates {
             State::Ready(version) => self.start(Task::Apply(version.clone())),
             _ => {}
         }
+    }
+    fn busy(&self) -> bool {
+        self.pending()
     }
     fn pending(&self) -> bool {
         self.job.is_some() || self.advanced.as_ref().is_some_and(|v| v.pending())
