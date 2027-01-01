@@ -64,7 +64,7 @@ impl Model for Services {
         let mut fields = line.split_whitespace();
         let state = fields.next().unwrap_or("—");
         let boot = fields.next().unwrap_or("—");
-        Card::new(
+        let mut card = Card::new(
             &id,
             match state {
                 "active" => "●",
@@ -76,7 +76,20 @@ impl Model for Services {
             state,
             &format!("{}  ·  {boot}\n{id}", tr("panel.boot")),
             tone,
-        )
+        );
+        if matches!(state, "active" | "inactive" | "failed") {
+            let active = state == "active";
+            card.hidden.push(if active { "start" } else { "stop" });
+            card.switches
+                .push((if active { "stop" } else { "start" }, active));
+        }
+        if matches!(boot, "enabled" | "disabled") {
+            let enabled = boot == "enabled";
+            card.hidden.push(if enabled { "enable" } else { "disable" });
+            card.switches
+                .push((if enabled { "disable" } else { "enable" }, enabled))
+        }
+        card
     }
     fn actions(id: &str) -> Vec<Action> {
         let mut a = vec![Action("info", "mgr.info"), Action("logs", "common.logs")];

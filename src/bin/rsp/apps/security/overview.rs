@@ -168,6 +168,17 @@ fn cards(lines: &[String], timer: Option<bool>, dns: Option<bool>) -> Vec<Card> 
             }
             _ => {}
         }
+        if let Some(on) = state {
+            match id {
+                "guard" => card
+                    .switches
+                    .push((if on { "guard-off" } else { "guard-on" }, on)),
+                "ufw" => card
+                    .switches
+                    .push((if on { "firewall-off" } else { "firewall-on" }, on)),
+                _ => {}
+            }
+        }
         if id == "ufw" {
             if ufw != Some(false) || trial || managed {
                 card.hidden.push("firewall-on");
@@ -183,6 +194,8 @@ fn cards(lines: &[String], timer: Option<bool>, dns: Option<bool>) -> Vec<Card> 
                     "firewall-off",
                 ]);
             } else {
+                card.switches
+                    .push((if web { "web-off" } else { "web-on" }, web));
                 card.hidden.push(if web { "web-on" } else { "web-off" });
             }
         }
@@ -218,6 +231,8 @@ mod tests {
         ];
         let live = cards(&lines, Some(true), None);
         assert!(live[5].hidden.contains(&"guard-on"));
+        assert_eq!(live[5].switches, vec![("guard-off", true)]);
+        assert!(cards(&lines, Some(false), None)[5].switches.is_empty());
         assert!(live[5].detail.contains("·  1"));
         assert!(cards(&lines, Some(false), None)[5]
             .badge
