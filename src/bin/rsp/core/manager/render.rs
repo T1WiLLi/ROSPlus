@@ -127,10 +127,27 @@ impl<M: Model> Manager<M> {
                 String::new()
             };
             let space = (r.width as usize).saturating_sub(5 + tag.chars().count());
-            let short: String = if c.title.chars().count() > space && space > 1 {
-                format!("{}…", c.title.chars().take(space - 1).collect::<String>())
+            let mut label_text = c.title.clone();
+            if wide && !M::tabs(&c.id).is_empty() {
+                if let Some((group, app)) = c.id.rsplit_once('/') {
+                    let previous = pos
+                        .checked_sub(1)
+                        .and_then(|n| self.shown.get(n))
+                        .and_then(|i| self.rows[*i].id.rsplit_once('/'));
+                    label_text = if y > 0 && !sel && previous.is_some_and(|(g, _)| g == group) {
+                        format!("  └ {app}")
+                    } else {
+                        format!("{group} › {app}")
+                    };
+                }
+            }
+            let short: String = if label_text.chars().count() > space && space > 1 {
+                format!(
+                    "{}…",
+                    label_text.chars().take(space - 1).collect::<String>()
+                )
             } else {
-                c.title.chars().take(space).collect()
+                label_text.chars().take(space).collect()
             };
             let label = Line::from(vec![
                 Span::styled(

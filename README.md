@@ -127,7 +127,9 @@ ssh @pi rsp logs
 
 Reported memory usage is MemTotal minus MemAvailable. Sizes are bytes and rates are bytes per second. Process RSS can include shared pages. `rsp repair` only restarts failed monitored units. Use `rsp --help` in the integrated terminal for available commands.
 
-### Projects in 0.6.0
+### Projects in 0.7.0
+
+Choose **Projects → Static website**, enter a project name and edit the homepage. Review the VPN draft and choose **Deployments → Deploy**. The other starters cover HTTP diagnostics, GitHub Dockerfiles and a restricted Compose JSON import. The **Docker** app shows engine inventory and live resource use.
 
 Deploy ARM64 HTTP services from **Projects** or `rsp app`. Each environment has a private Docker network. Choose WireGuard clients per app, set CPU and RAM budgets, and route healthy replicas through Traefik. The engine is installed on demand.
 
