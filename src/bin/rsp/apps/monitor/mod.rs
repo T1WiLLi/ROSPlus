@@ -1,10 +1,12 @@
 use crate::core::list::size;
+use crate::core::ui;
 use crate::core::{list::ListState, metrics::Status, preferences::*, program::*};
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::prelude::*;
 use ratatui::widgets::Paragraph;
 pub struct Monitor {
     list: ListState,
+    controls: ui::Controls<bool>,
     query: String,
     editing: bool,
     cpu: bool,
@@ -18,6 +20,7 @@ impl Default for Monitor {
     fn default() -> Self {
         Self {
             list: ListState::default(),
+            controls: Default::default(),
             query: String::new(),
             editing: false,
             cpu: true,
@@ -99,6 +102,13 @@ impl UiApplication for Monitor {
             }
             return;
         }
+        if let Some(cpu) = self.controls.click(e) {
+            self.editing = false;
+            if self.cpu != cpu {
+                self.input(Char('s'))
+            }
+            return;
+        }
         let r = table(r);
         let header = if e.column < r.x + 10 {
             Char('s')
@@ -123,6 +133,7 @@ impl UiApplication for Monitor {
     }
 
     fn draw(&mut self, f: &mut Frame, r: Rect, s: &Status) {
+        self.controls.clear();
         if self.history.last().is_none_or(|v| v.0 != s.uptime) {
             self.history.push((s.uptime, s.cpu, s.ram_used));
             if self.history.len() > 90 {
@@ -139,47 +150,13 @@ impl UiApplication for Monitor {
             } else {
                 format!(" ‹ {}  ·  PID {}  —", tr("common.back"), pid)
             };
-            f.render_widget(Paragraph::new(content).fg(accent()), r);
+            f.render_widget(Paragraph::new(content).fg(TEXT).bg(ui::SURFACE), r);
+            ui::button(f, ui::row(r, 0), tr("panel.back"), false, true);
             return;
         }
         let body = table(r);
         if body.y > r.y {
-            let cores = s
-                .cores
-                .iter()
-                .enumerate()
-                .map(|(i, c)| format!(" {i}·{c:.0}%"))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let n = r.width.saturating_sub(21) as usize;
-            let mut a = String::new();
-            let mut b = String::new();
-            let bar = |v: f64| {
-                ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'][(v * 7.).round().clamp(0., 7.) as usize]
-            };
-            for (_, cpu, ram) in self
-                .history
-                .iter()
-                .skip(self.history.len().saturating_sub(n))
-            {
-                a.push(bar(cpu / 100.));
-                b.push(bar(*ram as f64 / s.ram_total.max(1) as f64));
-            }
-            let data = vec![
-                Line::from(format!(" CPU {:>5.1}%        {a}", s.cpu)).fg(accent()),
-                Line::from(format!(" RAM {:>10}    {b}", size(s.ram_used))).fg(MINT),
-                Line::from(format!(" CPU{cores}   ·   {}", s.load)),
-                Line::from(format!(
-                    " / {} / {}   ·   {} ↓{} /s ↑{} /s",
-                    size(s.disk_used),
-                    size(s.disk_total),
-                    s.interface,
-                    size(s.rx_bps),
-                    size(s.tx_bps)
-                ))
-                .fg(MUTED),
-            ];
-            f.render_widget(Paragraph::new(data), Rect::new(r.x, r.y, r.width, 4));
+            self.summary(f, Rect { height: 4, ..r }, s);
         }
         let r = body;
         let accent = accent();
@@ -204,6 +181,9 @@ impl UiApplication for Monitor {
             if self.cpu {
                 self.order
                     .sort_by(|&a, &b| s.processes[b].cpu.total_cmp(&s.processes[a].cpu));
+            } else {
+                self.order
+                    .sort_by_key(|&i| std::cmp::Reverse(s.processes[i].rss));
             }
             self.ids = self
                 .order
@@ -228,8 +208,8 @@ impl UiApplication for Monitor {
         let subtitle = format!(
             " {:>6} {:>6} {:>9}   {}",
             "PID",
-            "CPU %",
-            "RAM",
+            if self.cpu { "CPU ↓" } else { "CPU %" },
+            if self.cpu { "RAM" } else { "RAM ↓" },
             format!(
                 "{}{}",
                 if r.width >= 64 { "          " } else { "" },
@@ -264,6 +244,106 @@ impl UiApplication for Monitor {
             Line::from(parts)
         });
         self.list.draw_rows(f, r, title, subtitle, lines);
+        if r.width >= 22 && r.height >= 4 {
+            let [sort, search] = ui::flex(
+                ui::row(r, 0),
+                [Constraint::Length(10), Constraint::Fill(1)],
+                0,
+            );
+            ui::button(
+                f,
+                sort,
+                if self.cpu { "CPU ↓" } else { "RAM ↓" },
+                false,
+                true,
+            );
+            ui::hot(sort, tr("ui.sort"));
+            let head = ui::row(r, 1);
+            let [_, a, b, _] = ui::flex(
+                head,
+                [
+                    Constraint::Length(7),
+                    Constraint::Length(7),
+                    Constraint::Length(10),
+                    Constraint::Fill(1),
+                ],
+                0,
+            );
+            self.controls.sort_header(
+                f,
+                head,
+                &[(true, a, "CPU", true), (false, b, "RAM", true)],
+                self.cpu,
+            );
+            ui::text_input(f, search, &self.query, tr("common.filter"), self.editing)
+        }
+    }
+}
+impl Monitor {
+    fn summary(&mut self, f: &mut Frame, r: Rect, s: &Status) {
+        let [cpu, ram, io] = ui::flex(
+            r,
+            [
+                Constraint::Fill(1),
+                Constraint::Fill(1),
+                Constraint::Length(if r.width >= 58 { 20 } else { 0 }),
+            ],
+            1,
+        );
+        for (rect, processor, color) in [(cpu, true, accent()), (ram, false, MINT)] {
+            let selected = self.cpu == processor;
+            let label = if processor {
+                format!("CPU  {:.1}%", s.cpu)
+            } else {
+                format!("RAM  {}", size(s.ram_used))
+            };
+            self.controls
+                .button(f, ui::row(rect, 0), processor, &label, selected);
+            let values = self
+                .history
+                .iter()
+                .map(|(_, c, v)| {
+                    if processor {
+                        (*c * 10.) as u64
+                    } else {
+                        v.saturating_mul(1000) / s.ram_total.max(1)
+                    }
+                })
+                .collect::<Vec<_>>();
+            ui::chart(
+                f,
+                Rect::new(rect.x, rect.y + 1, rect.width, 2),
+                &values,
+                1000,
+                color,
+            );
+            let caption = if processor {
+                s.cores
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| format!("{i}·{c:.0}%"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            } else {
+                format!("{} / {}", size(s.ram_used), size(s.ram_total))
+            };
+            ui::hot(ui::row(rect, 3), &caption);
+            f.render_widget(
+                Paragraph::new(caption).fg(MUTED).centered(),
+                ui::row(rect, 3),
+            );
+        }
+        if io.width > 0 {
+            let label = format!(
+                " {}\n ↓ {}/s\n ↑ {}/s\n / {} / {}",
+                s.interface,
+                size(s.rx_bps),
+                size(s.tx_bps),
+                size(s.disk_used),
+                size(s.disk_total)
+            );
+            f.render_widget(Paragraph::new(label).bg(ui::CARD).fg(TEXT), io)
+        }
     }
 }
 #[cfg(test)]
