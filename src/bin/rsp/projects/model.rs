@@ -225,7 +225,7 @@ impl Revision {
         for i in 0..self.app.replicas {
             services.insert(format!("web{i}"),serde_json::json!({
                 "image":self.digest,"container_name":format!("{}_{}",self.project(id),i),
-                "restart":"unless-stopped","init":true,"security_opt":["no-new-privileges:true"],
+                "restart":"unless-stopped","security_opt":["no-new-privileges:true"],
                 "cap_drop":["ALL"],"pids_limit":128,"mem_limit":format!("{}m",self.app.memory_mib),
                 "cpus":self.app.cpu,"environment":env,"volumes":mounts,
                 "networks":{"backend":{"ipv4_address":self.ip(i),"aliases":[id.rsplit('/').next().unwrap()]}},

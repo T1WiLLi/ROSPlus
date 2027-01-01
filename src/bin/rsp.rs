@@ -109,6 +109,7 @@ fn dispatch() -> io::Result<bool> {
         return Err(op.command().exec());
     }
     match a.as_slice() {
+        ["--project-helper"] => return Ok(projects::helper()),
         ["app", args @ ..] => {
             return match projects::cli(args) {
                 Ok(()) => Ok(true),
