@@ -28,6 +28,7 @@ dns_reload() {
     local f
     install -d -m755 /run/rsp-dns
     for f in "$state"/names/*; do echo "10.77.0.1 ${f##*/}"; done >/run/rsp-dns/new
+    if [[ -s $state/app-hosts ]]; then cat "$state/app-hosts" >>/run/rsp-dns/new; fi
     chmod 644 /run/rsp-dns/new
     mv /run/rsp-dns/{new,hosts}
     if systemctl is-active --quiet rsp-dns; then
@@ -96,6 +97,13 @@ peer_add() {
     [[ $(printf '%s' "$key" | base64 -d | base64) == "$key" && $key != AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ]] || fail 'Invalid public key.'
     [[ $key != "$(wg pubkey <"$state/private-key")" ]] || fail 'Server key.'
     declare -A used=()
+    # A revoked address must never transfer a live allow-list to another peer.
+    if [[ -s $state/app-peers ]]; then
+        while read -r reserved ip; do
+            [[ $name != "$reserved" ]] || fail 'Name still used by an app policy.'
+            used[$ip]=1
+        done <"$state/app-peers"
+    fi
     for f in "$state"/peers/*; do
         read -r ip role other <"$f"
         [[ $key != "$other" ]] || fail 'Duplicate key.'
@@ -135,6 +143,7 @@ vpn() {
             up;;
         vpn-off)
             protect_admin
+            [[ ! -s $state/app-hosts ]] || fail 'Stop VPN apps before disabling WireGuard.'
             test -e "$state/enabled"
             systemctl stop rsp-dns
             if ip link show rsp0 >/dev/null 2>&1; then ip link del rsp0; fi
