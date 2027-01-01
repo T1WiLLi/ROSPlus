@@ -23,12 +23,15 @@ struct Config {
     hosts: String,
     peers: String,
     public: bool,
+    lan: String,
 }
 fn generate(f: &Fleet, state: &Path) -> Result<Config> {
     let mut file = json!({"http":{"routers":{},"services":{},"middlewares":{}}});
     let mut hosts = String::new();
     let mut peers = String::new();
     let mut public = false;
+    let mut lan = String::new();
+    let mut bound = None;
     let reserved = fs::read_to_string(state.join("app-peers")).unwrap_or_default();
     for (id, s) in f {
         let r = &s.current;
@@ -75,6 +78,16 @@ fn generate(f: &Fleet, state: &Path) -> Result<Config> {
             router["entryPoints"] = json!(["vpn"]);
             router["middlewares"] = json!([key]);
             router["tls"] = json!({});
+        } else if a.access == Access::Lan {
+            let ip = a.lan_ip.ok_or("Missing LAN IP")?;
+            check(bound.is_none_or(|addr| addr == ip), "Use one LAN interface")?;
+            bound = Some(ip);
+            lan.push_str(&format!("{ip} {hostname}\n"));
+            file["http"]["middlewares"][&key] =
+                json!({"ipAllowList":{"sourceRange":[format!("{ip}/24")]}});
+            router["entryPoints"] = json!(["lan"]);
+            router["middlewares"] = json!([key]);
+            router["tls"] = json!({});
         } else {
             public = true;
             router["entryPoints"] = json!(["tunnel"]);
@@ -85,7 +98,7 @@ fn generate(f: &Fleet, state: &Path) -> Result<Config> {
             .collect::<Vec<_>>();
         file["http"]["services"][&key] = json!({"loadBalancer":{"servers":servers,"healthCheck":{"path":a.health_path,"interval":"15s","timeout":"3s"}}});
     }
-    if !hosts.is_empty() {
+    if !hosts.is_empty() || !lan.is_empty() {
         file["tls"] = json!({"certificates":[{"certFile":format!("{CERT}/vpn.crt"),"keyFile":format!("{CERT}/vpn.key")}]});
     }
     Ok(Config {
@@ -93,6 +106,7 @@ fn generate(f: &Fleet, state: &Path) -> Result<Config> {
         hosts,
         peers,
         public,
+        lan,
     })
 }
 pub fn sync(f: &Fleet) -> Result<()> {
@@ -108,6 +122,7 @@ pub fn sync(f: &Fleet) -> Result<()> {
     )?;
     let c = generate(f, Path::new(STATE))?;
     fs::write("routes.yml", serde_json::to_vec(&c.file)?)?;
+    fs::write("lan-hosts", c.lan)?;
     fs::write("app-hosts", c.hosts)?;
     fs::write("app-peers", c.peers)?;
     engine::run(&[

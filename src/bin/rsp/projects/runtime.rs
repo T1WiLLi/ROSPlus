@@ -78,6 +78,7 @@ fn deploy(
         let mut r = saved.previous.clone().ok_or("No previous revision")?;
         let current = &saved.current.app;
         r.app.access = current.access;
+        r.app.lan_ip = current.lan_ip;
         r.app.clients = current.clients.clone();
         r.app.hostname = current.hostname.clone();
         r.app.env = current.env.clone();
@@ -204,6 +205,13 @@ fn execute(mut req: Request) -> Result<String> {
         Fleet::new()
     };
     match op {
+        "containers" | "images" | "networks" | "volumes" | "usage" | "space" | "cleanup" => {
+            return inventory::inspect(op, &f)
+        }
+        "connector" => {
+            return cloud::connector(Some(req.secret.as_deref().ok_or("Missing token")?))
+        }
+        "disconnect" => return cloud::connector(None),
         "setup" | "wake" => {
             check(
                 fs::read_to_string("/proc/sys/kernel/osrelease")?
@@ -275,6 +283,14 @@ fn execute(mut req: Request) -> Result<String> {
     if matches!(op, "rollback" | "remove") || (req.op == "deploy" && delivery::watching(id)) {
         delivery::watch(id, false)?;
     }
+    if op == "cloud-dns" {
+        let s = f.get(id).ok_or("Deploy first")?;
+        check(!s.stopped, "Start the app first")?;
+        return cloud::publish(
+            &s.current.app,
+            req.secret.as_deref().ok_or("Missing token")?,
+        );
+    }
     if op == "secret" {
         let v = req.secret.ok_or("Missing value")?;
         check(
@@ -328,19 +344,7 @@ fn execute(mut req: Request) -> Result<String> {
         .replace('\'', "''");
     run(&["sqlite3","history.db",&format!("INSERT INTO events VALUES(datetime('now'),'{id}','{op}','{outcome}','{digest}'); DELETE FROM events WHERE rowid <= (SELECT max(rowid)-2000 FROM events)")])?;
     if result.is_ok() && matches!(op, "deploy" | "rollback" | "remove") {
-        if let Ok(live) = serde_json::from_slice::<Fleet>(&fs::read("fleet.json")?) {
-            for item in fs::read_dir("sites").into_iter().flatten().flatten() {
-                let key = item.file_name();
-                if key.as_encoded_bytes().iter().all(u8::is_ascii_digit)
-                    && !live
-                        .values()
-                        .flat_map(|s| std::iter::once(&s.current).chain(s.previous.iter()))
-                        .any(|r| r.app.snapshot.as_deref() == key.to_str())
-                {
-                    let _ = fs::remove_dir_all(item.path());
-                }
-            }
-        }
+        starters::cleanup()?;
     }
     result
 }

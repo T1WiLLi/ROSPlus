@@ -1,6 +1,8 @@
 //! Deployment boundary shared by the desktop and terminal.
+mod cloud;
 pub mod delivery;
 mod engine;
+mod inventory;
 pub mod model;
 mod proxy;
 mod runtime;
@@ -69,6 +71,11 @@ pub fn policy(id: &str, access: Access, value: &str) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut app = load(id)?;
     app.access = access;
+    app.lan_ip = if access == Access::Lan {
+        Some(value.trim().parse()?)
+    } else {
+        None
+    };
     app.clients = if access == Access::Vpn && value.trim() != "*" {
         Some(value.split(',').map(|s| s.trim().to_owned()).collect())
     } else {
@@ -148,7 +155,7 @@ pub fn call(op: &str, id: &str, extra: &str) -> Result<String> {
             None
         },
         manifest,
-        secret: (op == "secret").then(|| extra.into()),
+        secret: matches!(op, "secret" | "cloud-dns" | "connector").then(|| extra.into()),
     };
     let mut proc = crate::admin("manage")
         .args(["projects", "system"])

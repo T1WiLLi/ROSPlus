@@ -7,6 +7,9 @@ pub fn launch() -> crate::plugins::Launch {
 impl Model for Projects {
     const TITLE: &'static str = "app.projects";
     const HEADER: &'static str = "projects.header";
+    fn live(op: &str) -> bool {
+        matches!(op, "logs" | "stats")
+    }
     fn tabs(id: &str) -> &'static [&'static str] {
         if id.contains('/') {
             &["ship.overview", "ship.deployments", "ship.settings"]
@@ -17,7 +20,7 @@ impl Model for Projects {
     fn section(op: &str) -> usize {
         match op {
             "deploy" | "history" | "rollback" | "watch" | "unwatch" | "remove" => 1,
-            "edit" | "page" | "peers" | "vpn" | "internal" | "public" => 2,
+            "edit" | "page" | "peers" | "vpn" | "internal" | "public" | "lan" | "cloud-dns" => 2,
             _ => 0,
         }
     }
@@ -31,6 +34,8 @@ impl Model for Projects {
                 Action("ca", "projects.ca"),
                 Action("inventory", "projects.inventory"),
                 Action("secret", "projects.secret"),
+                Action("connector", "ship.connect"),
+                Action("disconnect", "ship.disconnect"),
             ]
         } else {
             vec![
@@ -40,7 +45,9 @@ impl Model for Projects {
                 Action("peers", "projects.peers"),
                 Action("vpn", "projects.vpn"),
                 Action("internal", "projects.internal"),
+                Action("lan", "ship.lan"),
                 Action("public", "projects.public"),
+                Action("cloud-dns", "ship.dns"),
                 Action("console", "ship.console"),
                 Action("deploy", "projects.deploy"),
                 Action("watch", "ship.watch"),
@@ -83,13 +90,16 @@ impl Model for Projects {
             "github" => Some("ship.repo"),
             "import" => Some("ship.file"),
             "init" => Some("projects.init"),
+            "connector" => Some("ship.token"),
+            "cloud-dns" => Some("ship.zone"),
+            "lan" => Some("ship.ip"),
             "secret" => Some("projects.value"),
             "vpn" => Some("projects.clients"),
             _ => None,
         }
     }
     fn secret(op: &str) -> bool {
-        op == "secret"
+        matches!(op, "secret" | "cloud-dns" | "connector")
     }
     fn mutable(op: &str) -> bool {
         !matches!(
@@ -232,11 +242,12 @@ impl Model for Projects {
                 projects::call(op, key, data).map_err(err)?;
             }
             "edit" => return Ok(Page::Edit(projects::draft(id).map_err(err)?)),
-            "vpn" | "public" | "internal" => projects::policy(
+            "vpn" | "public" | "internal" | "lan" => projects::policy(
                 id,
                 match op {
                     "vpn" => Access::Vpn,
                     "public" => Access::Public,
+                    "lan" => Access::Lan,
                     _ => Access::Internal,
                 },
                 value,
@@ -246,7 +257,7 @@ impl Model for Projects {
                 let output = projects::call(
                     if op == "inventory" { "list" } else { op },
                     if id == "Docker" { "" } else { id },
-                    "",
+                    value,
                 )
                 .map_err(err)?;
                 if !Self::mutable(op) {
@@ -260,6 +271,30 @@ impl Model for Projects {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn actions_are_translated_and_reachable() {
+        for id in [
+            "shop/prod/web",
+            "Docker",
+            "static",
+            "echo",
+            "github",
+            "import",
+        ] {
+            for a in Projects::actions(id)
+                .into_iter()
+                .chain(Projects::direct(id))
+            {
+                assert_ne!(tr(a.1), a.1);
+                if let Some(label) = Projects::field(a.0) {
+                    assert_ne!(tr(label), label);
+                }
+                if id.contains('/') {
+                    assert!(Projects::section(a.0) < Projects::tabs(id).len())
+                }
+            }
+        }
+    }
     #[test]
     fn policy_requires_confirmation() {
         assert!(Projects::mutable("public") && Projects::mutable("deploy"));
