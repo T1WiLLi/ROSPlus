@@ -5,6 +5,8 @@ mod core;
 mod desktop;
 #[path = "rsp/plugins/mod.rs"]
 mod plugins;
+#[path = "rsp/projects/mod.rs"]
+mod projects;
 #[path = "rsp/releases.rs"]
 mod releases;
 use crate::core::{metrics::Meter, operations::Operation, program::CliApplication};
@@ -107,6 +109,15 @@ fn dispatch() -> io::Result<bool> {
         return Err(op.command().exec());
     }
     match a.as_slice() {
+        ["app", args @ ..] => {
+            return match projects::cli(args) {
+                Ok(()) => Ok(true),
+                Err(e) => {
+                    eprintln!("ROSPlus • {e}");
+                    Ok(false)
+                }
+            }
+        }
         ["security", args @ ..] => return Ok(core::security::cli(args)),
         [] if inside_desktop() => println!("{}", tr("cli.already")),
         ["update", arg @ ("--github" | "--download")] => {
@@ -168,6 +179,7 @@ fn dispatch() -> io::Result<bool> {
                 ("status [--json]", "cli.status"),
                 ("watch", "app.alerts"),
                 ("security --help", "app.security"),
+                ("app --help", "app.projects"),
                 ("doctor", "cli.doctor"),
                 ("logs", "cli.logs"),
                 ("repair", "common.restart_failed_services"),
