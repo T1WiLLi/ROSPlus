@@ -38,11 +38,15 @@ if "${client[@]}" 'bash'; then exit 1; fi
 "${client[@]}" 'rsp logs'
 bash -ex /network-test
 manage=/usr/local/lib/rosplus/manage
+sudo -u adminpi /usr/local/bin/rsp app status | grep -q 'rsp app setup'
+sudo -u adminpi /usr/local/bin/rsp app init demo/test/site test:1 8080
+sudo -u adminpi /usr/local/bin/rsp app plan demo/test/site | grep -q Vpn
 deny() { if "$@"; then echo 'Unexpected permission'; exit 1; fi; }
 deny "$manage" delete root
 deny "$manage" delete adminpi
 deny "$manage" member-create rsp-fake
 "$manage" member-create alice
+deny sudo -u alice /usr/local/bin/rsp app status
 deny "$manage" password-only alice
 deny "$manage" password alice <<< short
 "$manage" key alice </testkey.pub

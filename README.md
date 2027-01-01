@@ -127,6 +127,12 @@ ssh @pi rsp logs
 
 Reported memory usage is MemTotal minus MemAvailable. Sizes are bytes and rates are bytes per second. Process RSS can include shared pages. `rsp repair` only restarts failed monitored units. Use `rsp --help` in the integrated terminal for available commands.
 
+### Projects in 0.6.0
+
+Deploy ARM64 HTTP services from **Projects** or `rsp app`. Each environment has a private Docker network. Choose WireGuard clients per app, set CPU and RAM budgets, and route healthy replicas through Traefik. The engine is installed on demand.
+
+Read the [kernel upgrade instructions](changelog/v0.6.0.md) and the [Projects guide](docs/projects.md) before setup.
+
 ### Upgrading to 0.5.0
 
 Follow the [kernel trial and recovery steps](changelog/v0.5.0.md) before using the new Security app. This release requires a reboot. Use the integrated terminal for the trial.
