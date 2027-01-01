@@ -1,0 +1,9 @@
+{
+  "slot": 14,
+  "title": "app.docker",
+  "keywords": "docker containers images volumes networks conteneurs réseaux",
+  "color": [73, 181, 255],
+  "sign": "▥",
+  "icon": ["   ▦   ", " ▦▦▦▦◢ ", " ╰━━╯  "],
+  "multiple": false
+}
